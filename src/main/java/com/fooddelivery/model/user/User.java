@@ -36,4 +36,9 @@ abstract class User {
 
     public String getPhone() { return phone; }
     public void setPhone (String phone) { this.phone = phone; }
+
+    @Override
+    public String toString() {
+        return "[" + getRole() + "] " + userId + " - " + username + " (" + email + " | " + phone + ")";
+    }
 }
