@@ -8,7 +8,7 @@ abstract class User {
     protected String phone;
 
     public User() {
-        this("Unknown", "", "", "", "");
+        this("Unknown", "", "", "");
     }
 
     public User(String username, String passwordHash, String email, String phone) {
