@@ -1,1 +1,60 @@
-# OOP-Food-Order-Delivery-System
+# Food Order Delivery System
+
+Ứng dụng đặt và giao đồ ăn viết bằng Java, JavaFX (FXML), kiến trúc MVC, quản lý bằng Maven.
+
+## Tính năng
+- **Customer:** Đăng ký/đăng nhập, tìm nhà hàng, xem menu, quản lý giỏ hàng, đặt đơn, áp voucher, thanh toán, theo dõi đơn, đánh giá.
+- **Restaurant Staff:** Quản lý menu, xử lý đơn hàng.
+- **Driver:** Nhận và giao đơn.
+- **Admin:** Quản lý người dùng và nhà hàng.
+
+## Công nghệ
+- Java 21 (tương thích Java 17)
+- JavaFX 21 (FXML, CSS)
+- Apache Maven
+- JUnit 5
+
+## Cấu trúc thư mục
+```text
+designs/ # chứa các thiết kế hệ thống
+│
+docs/    # chứa các yêu cầu khi đi vào thiết kế
+│  
+src/
+├── main/
+│   ├── java/com/fooddelivery/
+│   │   ├── MainApp.java
+│   │   ├── model/         # user, restaurant, order, payment
+│   │   ├── controller/
+│   │   ├── service/
+│   │   ├── exception/
+│   │   └── util/
+│   └── resources/com/fooddelivery/
+│       ├── view/          # .fxml
+│       ├── css/
+│       └── images/
+└── test/
+    └── java/com/fooddelivery/
+```
+
+## Cài đặt & Chạy
+Yêu cầu: JDK 21 (hoặc chỉnh `pom.xml` về JDK 17), Maven 3.8+.
+
+```bash
+git clone https://github.com/<username>/<repo-name>.git
+cd <repo-name>
+mvn clean javafx:run
+```
+
+## Chạy Unit Test
+```bash
+mvn test
+```
+
+## Thành viên
+| Họ và tên     | MSSV      |
+|:--------------|:----------|
+| Đào Huy Hoàng | 202400045 |
+| Phạm Văn Sâm  | 202400114 |
+| Nguyễn Khắc Duy | 202400100 |
+| Nguyễn Đăng Cao Tuấn | 202400119 |
