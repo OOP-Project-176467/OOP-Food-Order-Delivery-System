@@ -4,46 +4,28 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="649fd4d6-efbb-4e36-b166-1b0d2dfbb334" name="Changes" comment="design: user management class diagram">
-      <change afterPath="$PROJECT_DIR$/pom.xml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/controller/AdminController.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/controller/AuthController.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/controller/CartCheckoutController.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/controller/CustomerMainController.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/controller/DriverController.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/controller/OrderTrackingController.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/controller/StaffController.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/exception/.gitkeep" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/order/Cart.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/order/CartItem.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/order/Order.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/order/OrderItem.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/payment/Payment.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/payment/Review.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/payment/Voucher.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/restaurant/Menu.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/restaurant/MenuItem.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/restaurant/Restaurant.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/user/Admin.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/user/Customer.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/user/Driver.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/user/RestaurantStaff.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/user/User.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/service/AppSession.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/service/DataStore.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/service/OrderService.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/util/AlertHelper.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/util/SceneManager.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/resources/com/fooddelivery/css/style.css" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/resources/com/fooddelivery/images/.gitkeep" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/resources/com/fooddelivery/view/AdminView.fxml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/resources/com/fooddelivery/view/AuthView.fxml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/resources/com/fooddelivery/view/CartCheckoutView.fxml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/resources/com/fooddelivery/view/CustomerMainView.fxml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/resources/com/fooddelivery/view/DriverView.fxml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/resources/com/fooddelivery/view/OrderTrackingView.fxml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/resources/com/fooddelivery/view/StaffView.fxml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
+    <list default="true" id="649fd4d6-efbb-4e36-b166-1b0d2dfbb334" name="Changes" comment="">
+      <change afterPath="$PROJECT_DIR$/target/classes/com/fooddelivery/css/style.css" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/target/classes/com/fooddelivery/images/.gitkeep" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/target/classes/com/fooddelivery/view/AdminView.fxml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/target/classes/com/fooddelivery/view/AuthView.fxml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/target/classes/com/fooddelivery/view/CartCheckoutView.fxml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/target/classes/com/fooddelivery/view/CustomerMainView.fxml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/target/classes/com/fooddelivery/view/DriverView.fxml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/target/classes/com/fooddelivery/view/OrderTrackingView.fxml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/target/classes/com/fooddelivery/view/StaffView.fxml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/target/maven-status/maven-compiler-plugin/compile/default-compile/createdFiles.lst" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/target/maven-status/maven-compiler-plugin/compile/default-compile/inputFiles.lst" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/target/maven-status/maven-compiler-plugin/testCompile/default-testCompile/createdFiles.lst" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/target/maven-status/maven-compiler-plugin/testCompile/default-testCompile/inputFiles.lst" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/target/surefire-reports/TEST-com.fooddelivery.model.user.UserTest.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/target/surefire-reports/com.fooddelivery.model.user.UserTest.txt" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/user/Admin.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/user/Admin.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/user/Customer.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/user/Customer.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/user/Driver.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/user/Driver.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/user/RestaurantStaff.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/com/fooddelivery/model/user/RestaurantStaff.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/test/java/com/fooddelivery/model/user/UserTest.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/test/java/com/fooddelivery/model/user/UserTest.java" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -53,8 +35,8 @@
   <component name="FileTemplateManagerImpl">
     <option name="RECENT_TEMPLATES">
       <list>
-        <option value="Class" />
         <option value="FxmlFile" />
+        <option value="Class" />
       </list>
     </option>
   </component>
@@ -78,6 +60,9 @@
     &quot;accountId&quot;: &quot;a0ca086a-8676-4ddd-89c0-6086d42bcfaa&quot;
   }
 }</component>
+  <component name="ProblemsViewState">
+    <option name="selectedTabId" value="CurrentFile" />
+  </component>
   <component name="ProjectColorInfo">{
   &quot;associatedIndex&quot;: 7,
   &quot;fromUser&quot;: false
@@ -90,12 +75,13 @@
   <component name="PropertiesComponent"><![CDATA[{
   "keyToString": {
     "ASKED_SHARE_PROJECT_CONFIGURATION_FILES": "true",
+    "JUnit.UserTest.executor": "Run",
     "RunOnceActivity.ShowReadmeOnStart": "true",
     "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252": "true",
     "RunOnceActivity.git.unshallow": "true",
     "RunOnceActivity.typescript.service.memoryLimit.init": "true",
     "codeWithMe.voiceChat.enabledByDefault": "false",
-    "git-widget-placeholder": "docs/initalize-project",
+    "git-widget-placeholder": "feature/custom-exceptions-and-user-hierarchy",
     "kotlin-language-version-configured": "true",
     "last_opened_file_path": "/home/hoang/Project",
     "node.js.detected.package.eslint": "true",
@@ -154,5 +140,15 @@
   <component name="VcsManagerConfiguration">
     <MESSAGE value="design: user management class diagram" />
     <option name="LAST_COMMIT_MESSAGE" value="design: user management class diagram" />
+  </component>
+  <component name="XDebuggerManager">
+    <breakpoint-manager>
+      <breakpoints>
+        <breakpoint enabled="true" type="java-exception">
+          <properties class="org.opentest4j.AssertionFailedError" package="org.opentest4j" />
+          <option name="timeStamp" value="1" />
+        </breakpoint>
+      </breakpoints>
+    </breakpoint-manager>
   </component>
 </project>

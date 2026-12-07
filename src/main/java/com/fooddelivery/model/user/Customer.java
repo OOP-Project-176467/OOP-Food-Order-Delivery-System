@@ -11,6 +11,11 @@ public class Customer extends User {
         return "Customer";
     }
 
+    Customer() {
+        super();
+        this.deliveryAddress = "";
+    }
+
     public Customer(String username, String passwordHash, String email, String phone, String deliveryAddress) {
         super(username, passwordHash, email, phone);
         this.deliveryAddress = deliveryAddress;

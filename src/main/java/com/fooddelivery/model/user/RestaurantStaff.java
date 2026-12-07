@@ -9,6 +9,11 @@ public class RestaurantStaff extends User {
         return "Restaurant " + this.role;
     }
 
+    RestaurantStaff() {
+        super();
+        this.role = "Staff Not Modified";
+    }
+
     public RestaurantStaff(String username, String passwordHash, String email, String phone, String role) {
         super(username, passwordHash, email, phone);
         ++staffCount;
@@ -17,4 +22,7 @@ public class RestaurantStaff extends User {
     }
 
     public int getStaffCount() { return staffCount; }
+    public String getStaffId() { return this.staffId; }
+
+    public void setRole(String role) { this.role = role; }
 }

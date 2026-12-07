@@ -8,6 +8,11 @@ public class Driver extends User {
         return "Driver";
     }
 
+    Driver() {
+        super();
+        this.vehicleNumer = "";
+    }
+
     public Driver(String username, String passwordHash, String email, String phone, String vehicleNumer) {
         super(username, passwordHash, email, phone);
         this.vehicleNumer = vehicleNumer;

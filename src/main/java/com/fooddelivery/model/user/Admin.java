@@ -7,10 +7,16 @@ public class Admin extends User {
         return "Admin";
     }
 
+    Admin() {
+        super();
+        this.adminLevel = 0;
+    }
+
     Admin(String username, String passwordHash, String email, String phone, int level) {
         super(username, passwordHash, email, phone);
         this.adminLevel = level;
     }
 
     public int getAdminLevel() { return this.adminLevel; }
+    public void setAdminLevel(int level) { this.adminLevel = level; }
 }
