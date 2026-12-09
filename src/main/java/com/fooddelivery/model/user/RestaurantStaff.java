@@ -1,4 +1,28 @@
 package com.fooddelivery.model.user;
 
-public class RestaurantStaff {
+public class RestaurantStaff extends User {
+    private static int staffCount = 0;
+    private String staffId;
+    private String role;
+
+    public String getRole() {
+        return "Restaurant " + this.role;
+    }
+
+    RestaurantStaff() {
+        super();
+        this.role = "Staff Not Modified";
+    }
+
+    public RestaurantStaff(String username, String passwordHash, String email, String phone, String role) {
+        super(username, passwordHash, email, phone);
+        ++staffCount;
+        this.staffId = "STAFF_" + staffCount;
+        this.role = role;
+    }
+
+    public int getStaffCount() { return staffCount; }
+    public String getStaffId() { return this.staffId; }
+
+    public void setRole(String role) { this.role = role; }
 }
