@@ -1,6 +1,17 @@
 package com.fooddelivery.controller;
 
+import com.fooddelivery.exception.AuthenticationException;
+import com.fooddelivery.exception.UserAlreadyExistsException;
+import com.fooddelivery.model.user.Admin;
+import com.fooddelivery.model.user.Customer;
+import com.fooddelivery.model.user.Driver;
+import com.fooddelivery.model.user.RestaurantStaff;
+import com.fooddelivery.model.user.User;
+import com.fooddelivery.service.AppSession;
+import com.fooddelivery.service.DataStore;
 import com.fooddelivery.util.AlertHelper;
+import com.fooddelivery.util.PasswordUtil;
+import com.fooddelivery.util.SceneManager;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
@@ -123,13 +134,34 @@ public class AuthController {
             return;
         }
 
-        hideStatusLabel(loginStatusLabel);
+        User user;
+        try {
+            user = DataStore.getInstance().authenticate(username.trim(), password);
+        } catch (AuthenticationException e) {
+            showStatusError(loginStatusLabel, e.getMessage());
+            AlertHelper.showError("Sign In Failed", e.getMessage());
+            return;
+        }
 
-        // TODO: Connect DataStore & AppSession authentication flow (Issue #5)
-        AlertHelper.showInfo(
-                "Sign In Ready",
-                "Sign-in UI validated for user \"" + username.trim() + "\". Backend authentication will be connected in Issue #5."
-        );
+        hideStatusLabel(loginStatusLabel);
+        AppSession.getInstance().login(user);
+        SceneManager.switchScene(getHomeView(user), "Food Order Delivery System - " + user.getRole());
+    }
+
+    static String getHomeView(User user) {
+        if (user instanceof Customer) {
+            return SceneManager.CUSTOMER_MAIN_VIEW;
+        }
+        if (user instanceof RestaurantStaff) {
+            return SceneManager.STAFF_VIEW;
+        }
+        if (user instanceof Driver) {
+            return SceneManager.DRIVER_VIEW;
+        }
+        if (user instanceof Admin) {
+            return SceneManager.ADMIN_VIEW;
+        }
+        throw new IllegalArgumentException("Unsupported user type: " + user.getClass().getSimpleName());
     }
 
     @FXML
@@ -151,13 +183,21 @@ public class AuthController {
             return;
         }
 
-        hideStatusLabel(registerStatusLabel);
-
-        // TODO: Connect DataStore user registration flow (Issue #5)
         String trimmedUsername = username.trim();
+        User newUser = createUser(role, trimmedUsername, PasswordUtil.hash(password),
+                email.trim(), phone.trim(), roleSpecificValue.trim());
+        try {
+            DataStore.getInstance().registerUser(newUser);
+        } catch (UserAlreadyExistsException e) {
+            showStatusError(registerStatusLabel, e.getMessage());
+            AlertHelper.showError("Registration Failed", e.getMessage());
+            return;
+        }
+
+        hideStatusLabel(registerStatusLabel);
         AlertHelper.showSuccess(
-                "Registration Ready",
-                "Registration UI validated for " + role + " \"" + trimmedUsername + "\". Account persistence will be connected in Issue #5."
+                "Registration Successful",
+                "Account \"" + trimmedUsername + "\" has been created. You can sign in now."
         );
 
         clearRegisterForm();
@@ -217,6 +257,17 @@ public class AuthController {
             return "Passwords do not match.";
         }
         return null;
+    }
+
+    static User createUser(String role, String username, String passwordHash,
+                           String email, String phone, String roleSpecificValue) {
+        if (ROLE_DRIVER.equals(role)) {
+            return new Driver(username, passwordHash, email, phone, roleSpecificValue);
+        }
+        if (ROLE_RESTAURANT_STAFF.equals(role)) {
+            return new RestaurantStaff(username, passwordHash, email, phone, roleSpecificValue);
+        }
+        return new Customer(username, passwordHash, email, phone, roleSpecificValue);
     }
 
     private void updateRoleSpecificField(String role) {

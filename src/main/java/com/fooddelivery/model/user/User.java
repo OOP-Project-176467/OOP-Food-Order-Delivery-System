@@ -1,5 +1,5 @@
 package com.fooddelivery.model.user;
-abstract class User {
+public abstract class User {
     private static int userCount = 0;
     private String userId;
     protected String username;

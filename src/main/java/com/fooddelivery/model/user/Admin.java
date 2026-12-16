@@ -12,7 +12,7 @@ public class Admin extends User {
         this.adminLevel = 0;
     }
 
-    Admin(String username, String passwordHash, String email, String phone, int level) {
+    public Admin(String username, String passwordHash, String email, String phone, int level) {
         super(username, passwordHash, email, phone);
         this.adminLevel = level;
     }
