@@ -2,8 +2,8 @@ package com.fooddelivery.model.user;
 public abstract class User {
     private static int userCount = 0;
     private String userId;
-    protected String username;
-    protected String passwordHash;
+    private String username;
+    private String passwordHash;
     protected String email;
     protected String phone;
 
