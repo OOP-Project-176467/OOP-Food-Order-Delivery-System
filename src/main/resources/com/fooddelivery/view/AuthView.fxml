@@ -1,14 +1,188 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<?import java.lang.*?>
-<?import java.util.*?>
-<?import javafx.scene.*?>
-<?import javafx.scene.control.*?>
-<?import javafx.scene.layout.*?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Hyperlink?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.PasswordField?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.Tab?>
+<?import javafx.scene.control.TabPane?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
 
-<AnchorPane xmlns="http://javafx.com/javafx"
-            xmlns:fx="http://javafx.com/fxml"
-            fx:controller="CONTROLLER_NAME"
-            prefHeight="400.0" prefWidth="600.0">
+<HBox xmlns="http://javafx.com/javafx"
+      xmlns:fx="http://javafx.com/fxml"
+      fx:controller="com.fooddelivery.controller.AuthController"
+      styleClass="auth-root"
+      prefWidth="960.0"
+      prefHeight="660.0">
 
-</AnchorPane>
+    <!-- Left Branding Panel -->
+    <VBox styleClass="brand-panel"
+          prefWidth="360.0"
+          minWidth="280.0"
+          spacing="18.0"
+          alignment="CENTER_LEFT">
+        <Label text="FOOD DELIVERY" styleClass="brand-badge"/>
+        <Label text="Fast, Fresh &amp;&#10;Delivered to You" styleClass="brand-title" wrapText="true"/>
+        <Label text="Order from your favorite local restaurants, track deliveries in real time, and manage orders effortlessly."
+               styleClass="brand-subtitle"
+               wrapText="true"/>
+
+        <Region prefHeight="10.0"/>
+
+        <VBox spacing="10.0">
+            <Label text="Browse curated menus &amp; apply vouchers" styleClass="brand-feature" maxWidth="Infinity" wrapText="true"/>
+            <Label text="Real-time order tracking from kitchen to door" styleClass="brand-feature" maxWidth="Infinity" wrapText="true"/>
+            <Label text="Dedicated portals for Customers, Drivers &amp; Staff" styleClass="brand-feature" maxWidth="Infinity" wrapText="true"/>
+        </VBox>
+    </VBox>
+
+    <!-- Right Auth Form Area -->
+    <ScrollPane fitToWidth="true"
+                fitToHeight="true"
+                HBox.hgrow="ALWAYS"
+                styleClass="auth-scroll-pane">
+        <content>
+            <StackPane>
+                <padding>
+                    <Insets top="28.0" right="32.0" bottom="28.0" left="32.0"/>
+                </padding>
+
+                <VBox styleClass="card" maxWidth="440.0" spacing="14.0">
+                    <VBox spacing="4.0">
+                        <Label text="Welcome" styleClass="title-label"/>
+                        <Label text="Sign in to continue or create a new account" styleClass="subtitle-label" wrapText="true"/>
+                    </VBox>
+
+                    <TabPane fx:id="authTabPane"
+                             tabClosingPolicy="UNAVAILABLE"
+                             styleClass="auth-tab-pane">
+                        <tabs>
+                            <!-- Sign In Tab -->
+                            <Tab fx:id="loginTab" text="Sign In">
+                                <content>
+                                    <VBox spacing="14.0">
+                                        <VBox spacing="6.0">
+                                            <Label text="Username" styleClass="field-label"/>
+                                            <TextField fx:id="loginUsernameField"
+                                                       promptText="Enter your username"/>
+                                        </VBox>
+
+                                        <VBox spacing="6.0">
+                                            <Label text="Password" styleClass="field-label"/>
+                                            <PasswordField fx:id="loginPasswordField"
+                                                           promptText="Enter your password"
+                                                           onAction="#handleLogin"/>
+                                        </VBox>
+
+                                        <Label fx:id="loginStatusLabel"
+                                               styleClass="error-label"
+                                               wrapText="true"
+                                               visible="false"
+                                               managed="false"
+                                               maxWidth="Infinity"/>
+
+                                        <Button fx:id="loginButton"
+                                                text="Sign In"
+                                                styleClass="btn-primary"
+                                                maxWidth="Infinity"
+                                                onAction="#handleLogin"/>
+
+                                        <HBox alignment="CENTER" spacing="4.0">
+                                            <Label text="Don't have an account?" styleClass="hint-label"/>
+                                            <Hyperlink fx:id="goToRegisterLink"
+                                                       text="Create account"
+                                                       onAction="#handleSwitchToRegister"/>
+                                        </HBox>
+                                    </VBox>
+                                </content>
+                            </Tab>
+
+                            <!-- Sign Up Tab -->
+                            <Tab fx:id="registerTab" text="Sign Up">
+                                <content>
+                                    <VBox spacing="12.0">
+                                        <VBox spacing="6.0">
+                                            <Label text="Account Role" styleClass="field-label"/>
+                                            <ComboBox fx:id="registerRoleComboBox"
+                                                      maxWidth="Infinity"/>
+                                        </VBox>
+
+                                        <VBox spacing="6.0">
+                                            <Label text="Username" styleClass="field-label"/>
+                                            <TextField fx:id="registerUsernameField"
+                                                       promptText="Choose a username"/>
+                                        </VBox>
+
+                                        <HBox spacing="10.0">
+                                            <VBox spacing="6.0" HBox.hgrow="ALWAYS">
+                                                <Label text="Email" styleClass="field-label"/>
+                                                <TextField fx:id="registerEmailField"
+                                                           promptText="you@example.com"/>
+                                            </VBox>
+
+                                            <VBox spacing="6.0" HBox.hgrow="ALWAYS">
+                                                <Label text="Phone Number" styleClass="field-label"/>
+                                                <TextField fx:id="registerPhoneField"
+                                                           promptText="0901234567"/>
+                                            </VBox>
+                                        </HBox>
+
+                                        <VBox spacing="6.0">
+                                            <Label fx:id="roleSpecificLabel"
+                                                   text="Delivery Address"
+                                                   styleClass="field-label"/>
+                                            <TextField fx:id="roleSpecificField"
+                                                       promptText="Enter your default delivery address"/>
+                                        </VBox>
+
+                                        <HBox spacing="10.0">
+                                            <VBox spacing="6.0" HBox.hgrow="ALWAYS">
+                                                <Label text="Password" styleClass="field-label"/>
+                                                <PasswordField fx:id="registerPasswordField"
+                                                               promptText="At least 6 characters"/>
+                                            </VBox>
+
+                                            <VBox spacing="6.0" HBox.hgrow="ALWAYS">
+                                                <Label text="Confirm Password" styleClass="field-label"/>
+                                                <PasswordField fx:id="registerConfirmPasswordField"
+                                                               promptText="Re-enter password"
+                                                               onAction="#handleRegister"/>
+                                            </VBox>
+                                        </HBox>
+
+                                        <Label fx:id="registerStatusLabel"
+                                               styleClass="error-label"
+                                               wrapText="true"
+                                               visible="false"
+                                               managed="false"
+                                               maxWidth="Infinity"/>
+
+                                        <Button fx:id="registerButton"
+                                                text="Create Account"
+                                                styleClass="btn-primary"
+                                                maxWidth="Infinity"
+                                                onAction="#handleRegister"/>
+
+                                        <HBox alignment="CENTER" spacing="4.0">
+                                            <Label text="Already have an account?" styleClass="hint-label"/>
+                                            <Hyperlink fx:id="goToLoginLink"
+                                                       text="Sign in"
+                                                       onAction="#handleSwitchToLogin"/>
+                                        </HBox>
+                                    </VBox>
+                                </content>
+                            </Tab>
+                        </tabs>
+                    </TabPane>
+                </VBox>
+            </StackPane>
+        </content>
+    </ScrollPane>
+</HBox>
