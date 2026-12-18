@@ -18,6 +18,13 @@ public class Driver extends User {
         this.vehicleNumer = vehicleNumer;
     }
 
+    public Driver(String userId, String username, String passwordHash, String email, String phone,
+                  String vehicleNumer, boolean isAvailable) {
+        super(userId, username, passwordHash, email, phone);
+        this.vehicleNumer = vehicleNumer;
+        this.isAvailable = isAvailable;
+    }
+
     public String getVehicleNumer() { return this.vehicleNumer; }
     public void setVehicleNumer(String vehicleNumer) { this.vehicleNumer = vehicleNumer; }
 

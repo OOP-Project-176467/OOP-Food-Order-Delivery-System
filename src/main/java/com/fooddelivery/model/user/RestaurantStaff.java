@@ -21,8 +21,22 @@ public class RestaurantStaff extends User {
         this.role = role;
     }
 
+    public RestaurantStaff(String userId, String staffId, String username, String passwordHash,
+                           String email, String phone, String role) {
+        super(userId, username, passwordHash, email, phone);
+        if (staffId == null || staffId.isBlank()) {
+            ++staffCount;
+            this.staffId = "STAFF_" + staffCount;
+        } else {
+            this.staffId = staffId;
+            staffCount = Math.max(staffCount, extractNumericSuffix(staffId, "STAFF_"));
+        }
+        this.role = role;
+    }
+
     public int getStaffCount() { return staffCount; }
     public String getStaffId() { return this.staffId; }
+    public String getStaffRole() { return this.role; }
 
     public void setRole(String role) { this.role = role; }
 }

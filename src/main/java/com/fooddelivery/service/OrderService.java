@@ -54,7 +54,7 @@ public class OrderService {
                 ? customer.getDeliveryAddress()
                 : deliveryAddress;
         Order order = new Order(customer, restaurant, address, orderItems);
-        this.dataStore.getOrders().add(order);
+        this.dataStore.saveOrder(order);
         cart.clear();
         return order;
     }
@@ -63,7 +63,9 @@ public class OrderService {
         requireOrder(order);
         Voucher voucher = this.dataStore.findVoucherByCode(voucherCode)
                 .orElseThrow(() -> new InvalidVoucherException("Voucher " + voucherCode + " does not exist"));
-        return order.applyVoucher(voucher);
+        double updatedTotal = order.applyVoucher(voucher);
+        this.dataStore.updateOrder(order);
+        return updatedTotal;
     }
 
     public boolean payOrder(Order order, IPaymentGateway gateway) {
@@ -77,12 +79,14 @@ public class OrderService {
         if (success) {
             order.updateStatus(Order.STATUS_CONFIRMED);
         }
+        this.dataStore.updateOrder(order);
         return success;
     }
 
     public void updateOrderStatus(Order order, String newStatus) {
         requireOrder(order);
         order.updateStatus(newStatus);
+        this.dataStore.updateOrder(order);
     }
 
     public Review submitReview(Order order, int rating, String comment) {
@@ -95,6 +99,7 @@ public class OrderService {
         }
         Review review = new Review(rating, comment);
         order.setReview(review);
+        this.dataStore.updateOrder(order);
         return review;
     }
 

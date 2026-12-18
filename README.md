@@ -11,8 +11,14 @@
 ## Công nghệ
 - Java 21 (tương thích Java 17)
 - JavaFX 21 (FXML, CSS)
+- SQLite (`sqlite-jdbc`)
 - Apache Maven
 - JUnit 5
+
+## Cơ sở dữ liệu (SQLite)
+- Ứng dụng tự động tạo file SQLite tại `data/fooddelivery.db` từ `src/main/resources/db/schema.sql` và nạp dữ liệu mẫu ở lần chạy đầu tiên.
+- Các file `*.db`, thư mục `data/`, và `database.properties` đã được đưa vào `.gitignore` để không đẩy dữ liệu cục bộ lên GitHub.
+- Để tùy chỉnh đường dẫn database cục bộ, copy `database.properties.example` thành `database.properties` và chỉnh `db.url` (hoặc truyền `-Dfooddelivery.db.url=jdbc:sqlite:...`).
 
 ## Cấu trúc thư mục
 ```text

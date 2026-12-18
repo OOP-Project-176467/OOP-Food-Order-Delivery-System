@@ -1,0 +1,5 @@
+# Copy this file to database.properties to customize your local SQLite database path.
+# Do NOT commit database.properties or *.db files to GitHub.
+# If database.properties is omitted, the app defaults to jdbc:sqlite:data/fooddelivery.db
+# and automatically initializes the schema and seed data on first run.
+db.url=jdbc:sqlite:data/fooddelivery.db

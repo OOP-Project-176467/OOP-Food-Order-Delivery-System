@@ -1,6 +1,9 @@
 package com.fooddelivery.service;
 
+import com.fooddelivery.database.DatabaseManager;
+import com.fooddelivery.database.SqliteRepository;
 import com.fooddelivery.exception.AuthenticationException;
+import com.fooddelivery.exception.ItemNotFoundException;
 import com.fooddelivery.exception.UserAlreadyExistsException;
 import com.fooddelivery.model.order.Order;
 import com.fooddelivery.model.payment.Voucher;
@@ -26,26 +29,58 @@ public class DataStore {
 
     private static DataStore instance;
 
+    private final DatabaseManager databaseManager;
+    private final SqliteRepository repository;
+
     private final ObservableList<User> users = FXCollections.observableArrayList();
     private final ObservableList<Restaurant> restaurants = FXCollections.observableArrayList();
     private final ObservableList<Order> orders = FXCollections.observableArrayList();
     private final ObservableList<Voucher> vouchers = FXCollections.observableArrayList();
 
     DataStore() {
-        seedMockData();
+        this(DatabaseManager.inMemory());
+    }
+
+    public DataStore(DatabaseManager databaseManager) {
+        if (databaseManager == null) {
+            throw new IllegalArgumentException("DatabaseManager must not be null");
+        }
+        this.databaseManager = databaseManager;
+        this.repository = new SqliteRepository(databaseManager);
+        this.databaseManager.initializeSchema();
+        if (this.repository.isEmpty()) {
+            seedMockData();
+        }
+        reloadFromDatabase();
     }
 
     public static synchronized DataStore getInstance() {
         if (instance == null) {
-            instance = new DataStore();
+            instance = new DataStore(DatabaseManager.fromConfig());
         }
         return instance;
+    }
+
+    public DatabaseManager getDatabaseManager() {
+        return this.databaseManager;
     }
 
     public ObservableList<User> getUsers() { return this.users; }
     public ObservableList<Restaurant> getRestaurants() { return this.restaurants; }
     public ObservableList<Order> getOrders() { return this.orders; }
     public ObservableList<Voucher> getVouchers() { return this.vouchers; }
+
+    public synchronized void reloadFromDatabase() {
+        List<User> loadedUsers = this.repository.loadUsers();
+        List<Restaurant> loadedRestaurants = this.repository.loadRestaurants();
+        List<Voucher> loadedVouchers = this.repository.loadVouchers();
+        List<Order> loadedOrders = this.repository.loadOrders(loadedUsers, loadedRestaurants, loadedVouchers);
+
+        this.users.setAll(loadedUsers);
+        this.restaurants.setAll(loadedRestaurants);
+        this.vouchers.setAll(loadedVouchers);
+        this.orders.setAll(loadedOrders);
+    }
 
     public Optional<User> findUserByUsername(String username) {
         if (username == null) {
@@ -72,7 +107,85 @@ public class DataStore {
         if (findUserByUsername(user.getUserName()).isPresent()) {
             throw new UserAlreadyExistsException("Username \"" + user.getUserName() + "\" is already taken!");
         }
+        this.repository.insertUser(user);
         this.users.add(user);
+    }
+
+    public void updateUser(User user) {
+        if (user == null) {
+            throw new IllegalArgumentException("User must not be null");
+        }
+        this.repository.updateUser(user);
+    }
+
+    public void saveRestaurant(Restaurant restaurant) {
+        if (restaurant == null) {
+            throw new IllegalArgumentException("Restaurant must not be null");
+        }
+        this.repository.saveRestaurant(restaurant);
+        if (findRestaurantById(restaurant.getRestaurantId()).isEmpty()) {
+            this.restaurants.add(restaurant);
+        }
+    }
+
+    public void saveMenuItem(String restaurantId, MenuItem item) throws ItemNotFoundException {
+        if (restaurantId == null || item == null) {
+            throw new IllegalArgumentException("Restaurant ID and MenuItem must not be null");
+        }
+        Restaurant restaurant = findRestaurantById(restaurantId)
+                .orElseThrow(() -> new ItemNotFoundException("Restaurant " + restaurantId + " not found"));
+        try {
+            restaurant.getMenu().findItem(item.getItemId());
+            restaurant.getMenu().updateItem(item);
+        } catch (ItemNotFoundException e) {
+            restaurant.getMenu().addItem(item);
+        }
+        this.repository.saveMenuItem(restaurantId, item);
+    }
+
+    public void deleteMenuItem(String restaurantId, String itemId) throws ItemNotFoundException {
+        if (restaurantId == null || itemId == null) {
+            throw new IllegalArgumentException("Restaurant ID and item ID must not be null");
+        }
+        Restaurant restaurant = findRestaurantById(restaurantId)
+                .orElseThrow(() -> new ItemNotFoundException("Restaurant " + restaurantId + " not found"));
+        restaurant.getMenu().removeItem(itemId);
+        this.repository.deleteMenuItem(itemId);
+    }
+
+    public void saveVoucher(Voucher voucher) {
+        if (voucher == null) {
+            throw new IllegalArgumentException("Voucher must not be null");
+        }
+        this.repository.saveVoucher(voucher);
+        if (findVoucherByCode(voucher.getCode()).isEmpty()) {
+            this.vouchers.add(voucher);
+        }
+    }
+
+    public void deleteVoucher(String code) {
+        if (code == null || code.isBlank()) {
+            return;
+        }
+        this.repository.deleteVoucher(code.trim().toUpperCase());
+        this.vouchers.removeIf(v -> v.getCode().equalsIgnoreCase(code.trim()));
+    }
+
+    public void saveOrder(Order order) {
+        if (order == null) {
+            throw new IllegalArgumentException("Order must not be null");
+        }
+        this.repository.insertOrder(order);
+        if (!this.orders.contains(order)) {
+            this.orders.add(order);
+        }
+    }
+
+    public void updateOrder(Order order) {
+        if (order == null) {
+            throw new IllegalArgumentException("Order must not be null");
+        }
+        this.repository.updateOrder(order);
     }
 
     public Optional<Restaurant> findRestaurantById(String restaurantId) {
@@ -98,19 +211,25 @@ public class DataStore {
     }
 
     public List<Order> findOrdersByCustomer(Customer customer) {
+        if (customer == null) {
+            return List.of();
+        }
         return this.orders.stream()
-                .filter(order -> order.getCustomer() == customer)
+                .filter(order -> order.getCustomer().getUserId().equals(customer.getUserId()))
                 .collect(Collectors.toList());
     }
 
     private void seedMockData() {
         String hash = PasswordUtil.hash(DEFAULT_PASSWORD);
-        this.users.addAll(
+        List<User> seedUsers = List.of(
                 new Customer("customer", hash, "customer@fooddelivery.com", "0901000001", "1 Dai Co Viet, Ha Noi"),
                 new RestaurantStaff("staff", hash, "staff@fooddelivery.com", "0901000002", "Manager"),
                 new Driver("driver", hash, "driver@fooddelivery.com", "0901000003", "29A-12345"),
                 new Admin("admin", hash, "admin@fooddelivery.com", "0901000004", 1)
         );
+        for (User user : seedUsers) {
+            this.repository.insertUser(user);
+        }
 
         Restaurant pho = new Restaurant("RES_1", "Pho Ha Noi", "12 Ta Quang Buu, Ha Noi");
         pho.setRating(4.5f);
@@ -126,12 +245,16 @@ public class DataStore {
         bunMenu.addItem(new MenuItem("ITEM_5", "Nem ran", "Fried spring rolls", 30000));
         bunMenu.addItem(new MenuItem("ITEM_6", "Tra da", "Iced tea", 5000));
 
-        this.restaurants.addAll(pho, bun);
+        this.repository.saveRestaurant(pho);
+        this.repository.saveRestaurant(bun);
 
-        this.vouchers.addAll(
+        List<Voucher> seedVouchers = List.of(
                 new Voucher("WELCOME10", 10000, LocalDate.now().plusMonths(3)),
                 new Voucher("FREESHIP", 15000, LocalDate.now().plusMonths(1)),
                 new Voucher("EXPIRED5", 5000, LocalDate.now().minusDays(1))
         );
+        for (Voucher voucher : seedVouchers) {
+            this.repository.saveVoucher(voucher);
+        }
     }
 }

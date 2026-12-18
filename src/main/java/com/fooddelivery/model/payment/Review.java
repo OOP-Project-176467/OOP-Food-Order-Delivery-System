@@ -27,6 +27,33 @@ public class Review {
         this.rating = rating;
         this.comment = (comment == null) ? "" : comment.trim();
         this.createdAt = LocalDateTime.now();
+        syncReviewCount(reviewId);
+    }
+
+    private Review(String reviewId, int rating, String comment, LocalDateTime createdAt) {
+        if (reviewId == null || reviewId.isBlank()) {
+            throw new IllegalArgumentException("ReviewId must not be left blank.");
+        }
+        validateRating(rating);
+        this.reviewId = reviewId;
+        this.rating = rating;
+        this.comment = (comment == null) ? "" : comment.trim();
+        this.createdAt = createdAt == null ? LocalDateTime.now() : createdAt;
+        syncReviewCount(reviewId);
+    }
+
+    public static Review reconstitute(String reviewId, int rating, String comment, LocalDateTime createdAt) {
+        return new Review(reviewId, rating, comment, createdAt);
+    }
+
+    private static void syncReviewCount(String reviewId) {
+        if (reviewId != null && reviewId.startsWith("REV_")) {
+            try {
+                reviewCount = Math.max(reviewCount, Integer.parseInt(reviewId.substring("REV_".length())));
+            } catch (NumberFormatException ignored) {
+                // Non-numeric custom review IDs leave counter unchanged.
+            }
+        }
     }
 
     private void validateRating(int rating) {

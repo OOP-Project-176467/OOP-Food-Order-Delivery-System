@@ -21,6 +21,11 @@ public class Customer extends User {
         this.deliveryAddress = deliveryAddress;
     }
 
+    public Customer(String userId, String username, String passwordHash, String email, String phone, String deliveryAddress) {
+        super(userId, username, passwordHash, email, phone);
+        this.deliveryAddress = deliveryAddress;
+    }
+
     public String getDeliveryAddress() { return this.deliveryAddress; }
     public void setDeliveryAddress(String deliveryAddress) { this.deliveryAddress = deliveryAddress; }
 }

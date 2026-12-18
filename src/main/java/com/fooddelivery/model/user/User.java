@@ -20,6 +20,29 @@ public abstract class User {
         this.passwordHash = passwordHash;
     }
 
+    protected User(String userId, String username, String passwordHash, String email, String phone) {
+        if (userId == null || userId.isBlank()) {
+            throw new IllegalArgumentException("User ID must not be blank");
+        }
+        this.userId = userId;
+        this.username = username;
+        this.passwordHash = passwordHash;
+        this.email = email;
+        this.phone = phone;
+        userCount = Math.max(userCount, extractNumericSuffix(userId, "USER_"));
+    }
+
+    protected static int extractNumericSuffix(String id, String prefix) {
+        if (id == null || !id.startsWith(prefix)) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(id.substring(prefix.length()));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
     public abstract String getRole();
     public String getUserId() { return this.userId; }
 

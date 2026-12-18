@@ -17,6 +17,11 @@ public class Admin extends User {
         this.adminLevel = level;
     }
 
+    public Admin(String userId, String username, String passwordHash, String email, String phone, int level) {
+        super(userId, username, passwordHash, email, phone);
+        this.adminLevel = level;
+    }
+
     public int getAdminLevel() { return this.adminLevel; }
     public void setAdminLevel(int level) { this.adminLevel = level; }
 }
