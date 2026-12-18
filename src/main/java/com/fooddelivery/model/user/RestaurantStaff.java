@@ -4,6 +4,7 @@ public class RestaurantStaff extends User {
     private static int staffCount = 0;
     private String staffId;
     private String role;
+    private String restaurantId;
 
     public String getRole() {
         return "Restaurant " + this.role;
@@ -21,8 +22,21 @@ public class RestaurantStaff extends User {
         this.role = role;
     }
 
+    public RestaurantStaff(String username, String passwordHash, String email, String phone, String role,
+                           String restaurantId) {
+        this(username, passwordHash, email, phone, role);
+        this.restaurantId = restaurantId;
+    }
+
     public int getStaffCount() { return staffCount; }
     public String getStaffId() { return this.staffId; }
 
     public void setRole(String role) { this.role = role; }
+
+    public String getRestaurantId() { return this.restaurantId; }
+    public void setRestaurantId(String restaurantId) { this.restaurantId = restaurantId; }
+
+    public boolean hasRestaurant() {
+        return this.restaurantId != null && !this.restaurantId.isBlank();
+    }
 }
