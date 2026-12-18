@@ -1,6 +1,7 @@
 package com.fooddelivery.service;
 
 import com.fooddelivery.model.order.Cart;
+import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.Customer;
 import com.fooddelivery.model.user.User;
 
@@ -9,6 +10,7 @@ public class AppSession {
 
     private User currentUser;
     private Cart currentCart;
+    private Restaurant currentRestaurant;
 
     AppSession() {
     }
@@ -26,11 +28,13 @@ public class AppSession {
         }
         this.currentUser = user;
         this.currentCart = (user instanceof Customer) ? new Cart() : null;
+        this.currentRestaurant = null;
     }
 
     public void logout() {
         this.currentUser = null;
         this.currentCart = null;
+        this.currentRestaurant = null;
     }
 
     public boolean isLoggedIn() {
@@ -43,5 +47,13 @@ public class AppSession {
 
     public Cart getCurrentCart() {
         return this.currentCart;
+    }
+
+    public Restaurant getCurrentRestaurant() {
+        return this.currentRestaurant;
+    }
+
+    public void setCurrentRestaurant(Restaurant currentRestaurant) {
+        this.currentRestaurant = currentRestaurant;
     }
 }
