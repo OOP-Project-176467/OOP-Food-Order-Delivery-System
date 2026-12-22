@@ -6,6 +6,7 @@ public abstract class User {
     private String passwordHash;
     protected String email;
     protected String phone;
+    private boolean locked = false;
 
     public User() {
         this("Unknown", "", "", "");
@@ -36,6 +37,9 @@ public abstract class User {
 
     public String getPhone() { return phone; }
     public void setPhone (String phone) { this.phone = phone; }
+
+    public boolean isLocked() { return this.locked; }
+    public void setLocked(boolean locked) { this.locked = locked; }
 
     @Override
     public String toString() {

@@ -38,6 +38,7 @@ class OrderServiceTest {
         Order order = orderService.placeOrder(customer, restaurant, cart, null);
         orderService.payOrder(order, new ExternalPaymentGateway());
         orderService.updateOrderStatus(order, Order.STATUS_PREPARING);
+        orderService.updateOrderStatus(order, Order.STATUS_READY);
         orderService.updateOrderStatus(order, Order.STATUS_DELIVERING);
         orderService.updateOrderStatus(order, Order.STATUS_DELIVERED);
         return order;
