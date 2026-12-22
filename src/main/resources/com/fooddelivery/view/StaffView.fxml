@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.Tab?>
+<?import javafx.scene.control.TabPane?>
+<?import javafx.scene.control.TableColumn?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.control.TextArea?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane xmlns="http://javafx.com/javafx"
+            xmlns:fx="http://javafx.com/fxml"
+            fx:id="rootPane"
+            fx:controller="com.fooddelivery.controller.StaffController"
+            styleClass="app-root"
+            prefWidth="960.0"
+            prefHeight="660.0">
+
+    <!-- Top Navigation Bar -->
+    <top>
+        <HBox styleClass="top-bar" alignment="CENTER_LEFT" spacing="12.0">
+            <Label text="FOOD DELIVERY" styleClass="nav-brand"/>
+            <Label fx:id="welcomeLabel" text="Restaurant Staff" styleClass="subtitle-label"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Label fx:id="restaurantChip" styleClass="user-chip"/>
+            <Button text="Refresh" styleClass="btn-ghost" onAction="#handleRefresh"/>
+            <Button text="Sign Out" styleClass="btn-ghost" onAction="#handleLogout"/>
+        </HBox>
+    </top>
+
+    <center>
+        <StackPane>
+            <padding>
+                <Insets top="12.0" right="20.0" bottom="18.0" left="20.0"/>
+            </padding>
+
+            <!-- Shown only when the staff account is not linked to a restaurant yet -->
+            <VBox fx:id="assignBox" styleClass="card" spacing="12.0" maxWidth="460.0" maxHeight="-Infinity"
+                  visible="false" managed="false">
+                <Label text="Choose Your Restaurant" styleClass="section-title"/>
+                <Label text="Your account is not linked to a restaurant yet. Pick the restaurant you work at to manage its menu and orders."
+                       styleClass="subtitle-label" wrapText="true"/>
+                <ComboBox fx:id="restaurantComboBox" promptText="Select a restaurant" maxWidth="Infinity"/>
+                <Button text="Confirm" styleClass="btn-primary" maxWidth="Infinity" onAction="#handleAssignRestaurant"/>
+            </VBox>
+
+            <TabPane fx:id="mainTabPane" styleClass="main-tab-pane" tabClosingPolicy="UNAVAILABLE">
+                <!-- Orders tab -->
+                <Tab fx:id="ordersTab" text="Incoming Orders">
+                    <HBox spacing="18.0">
+                        <VBox styleClass="card" spacing="10.0" HBox.hgrow="ALWAYS" minWidth="440.0">
+                            <HBox alignment="CENTER_LEFT" spacing="10.0">
+                                <VBox spacing="2.0">
+                                    <Label text="Orders" styleClass="section-title"/>
+                                    <Label fx:id="orderCountLabel" text="0 orders" styleClass="subtitle-label"/>
+                                </VBox>
+                                <Region HBox.hgrow="ALWAYS"/>
+                                <ComboBox fx:id="orderFilterComboBox" prefWidth="150.0"/>
+                            </HBox>
+                            <TableView fx:id="ordersTable" styleClass="app-table-view" VBox.vgrow="ALWAYS">
+                                <columns>
+                                    <TableColumn fx:id="orderIdColumn" text="Order" prefWidth="82.0" minWidth="82.0" maxWidth="100.0"/>
+                                    <TableColumn fx:id="orderTimeColumn" text="Placed" prefWidth="100.0" minWidth="100.0" maxWidth="120.0"/>
+                                    <TableColumn fx:id="orderCustomerColumn" text="Customer" prefWidth="120.0"/>
+                                    <TableColumn fx:id="orderTotalColumn" text="Total" prefWidth="112.0" minWidth="112.0" maxWidth="135.0"/>
+                                    <TableColumn fx:id="orderStatusColumn" text="Status" prefWidth="112.0" minWidth="112.0" maxWidth="130.0"/>
+                                </columns>
+                                <placeholder>
+                                    <Label text="No orders to show." styleClass="placeholder-label"/>
+                                </placeholder>
+                            </TableView>
+                        </VBox>
+
+                        <VBox styleClass="card" spacing="10.0" prefWidth="320.0" minWidth="300.0">
+                            <Label fx:id="noOrderSelectedLabel" text="Select an order to process it."
+                                   styleClass="placeholder-label" wrapText="true"/>
+                            <VBox fx:id="orderDetailsBox" spacing="10.0" visible="false" managed="false" VBox.vgrow="ALWAYS">
+                                <HBox alignment="CENTER_LEFT" spacing="10.0">
+                                    <Label fx:id="detailOrderIdLabel" styleClass="section-title"/>
+                                    <Region HBox.hgrow="ALWAYS"/>
+                                    <Label fx:id="detailStatusLabel" styleClass="status-badge"/>
+                                </HBox>
+                                <GridPane hgap="10.0" vgap="6.0">
+                                    <Label text="Customer" styleClass="detail-key" GridPane.rowIndex="0"/>
+                                    <Label fx:id="detailCustomerLabel" styleClass="detail-value" wrapText="true"
+                                           GridPane.columnIndex="1" GridPane.rowIndex="0"/>
+                                    <Label text="Deliver to" styleClass="detail-key" GridPane.rowIndex="1"/>
+                                    <Label fx:id="detailAddressLabel" styleClass="detail-value" wrapText="true"
+                                           GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+                                    <Label text="Payment" styleClass="detail-key" GridPane.rowIndex="2"/>
+                                    <Label fx:id="detailPaymentLabel" styleClass="detail-value" wrapText="true"
+                                           GridPane.columnIndex="1" GridPane.rowIndex="2"/>
+                                    <Label text="Driver" styleClass="detail-key" GridPane.rowIndex="3"/>
+                                    <Label fx:id="detailDriverLabel" styleClass="detail-value" wrapText="true"
+                                           GridPane.columnIndex="1" GridPane.rowIndex="3"/>
+                                </GridPane>
+                                <ListView fx:id="detailItemsList" styleClass="app-list-view" VBox.vgrow="ALWAYS" prefHeight="120.0"/>
+                                <HBox>
+                                    <Label text="Total" styleClass="total-label"/>
+                                    <Region HBox.hgrow="ALWAYS"/>
+                                    <Label fx:id="detailTotalLabel" styleClass="total-value"/>
+                                </HBox>
+                                <Button fx:id="acceptOrderButton" text="Accept &amp; Start Preparing" styleClass="btn-primary"
+                                        maxWidth="Infinity" onAction="#handleAcceptOrder"/>
+                                <Button fx:id="readyOrderButton" text="Mark as Ready for Pickup" styleClass="btn-success"
+                                        maxWidth="Infinity" onAction="#handleMarkReady"/>
+                                <Button fx:id="rejectOrderButton" text="Reject Order" styleClass="btn-danger"
+                                        maxWidth="Infinity" onAction="#handleRejectOrder"/>
+                            </VBox>
+                        </VBox>
+                    </HBox>
+                </Tab>
+
+                <!-- Menu tab -->
+                <Tab fx:id="menuTab" text="Menu">
+                    <HBox spacing="18.0">
+                        <VBox styleClass="card" spacing="10.0" HBox.hgrow="ALWAYS" minWidth="440.0">
+                            <VBox spacing="2.0">
+                                <Label text="Menu Items" styleClass="section-title"/>
+                                <Label fx:id="menuCountLabel" text="0 items" styleClass="subtitle-label"/>
+                            </VBox>
+                            <TableView fx:id="menuTable" styleClass="app-table-view" VBox.vgrow="ALWAYS">
+                                <columns>
+                                    <TableColumn fx:id="itemIdColumn" text="ID" prefWidth="82.0" minWidth="82.0" maxWidth="100.0"/>
+                                    <TableColumn fx:id="itemNameColumn" text="Name" prefWidth="130.0"/>
+                                    <TableColumn fx:id="itemDescriptionColumn" text="Description" prefWidth="150.0"/>
+                                    <TableColumn fx:id="itemPriceColumn" text="Price" prefWidth="105.0" minWidth="105.0" maxWidth="130.0"/>
+                                    <TableColumn fx:id="itemAvailableColumn" text="Status" prefWidth="112.0" minWidth="112.0" maxWidth="130.0"/>
+                                </columns>
+                                <placeholder>
+                                    <Label text="This restaurant has no menu items yet." styleClass="placeholder-label"/>
+                                </placeholder>
+                            </TableView>
+                        </VBox>
+
+                        <VBox styleClass="card" spacing="10.0" prefWidth="320.0" minWidth="300.0">
+                            <Label fx:id="formTitleLabel" text="Add New Item" styleClass="section-title"/>
+                            <VBox spacing="4.0">
+                                <Label text="Name" styleClass="field-label"/>
+                                <TextField fx:id="itemNameField" promptText="e.g., Pho bo"/>
+                            </VBox>
+                            <VBox spacing="4.0">
+                                <Label text="Description" styleClass="field-label"/>
+                                <TextArea fx:id="itemDescriptionArea" promptText="Short description" prefRowCount="2" wrapText="true"/>
+                            </VBox>
+                            <VBox spacing="4.0">
+                                <Label text="Price (VND)" styleClass="field-label"/>
+                                <TextField fx:id="itemPriceField" promptText="e.g., 45000"/>
+                            </VBox>
+                            <CheckBox fx:id="itemAvailableCheckBox" text="Available for ordering" selected="true"/>
+                            <Region VBox.vgrow="ALWAYS"/>
+                            <Button fx:id="addItemButton" text="Add Item" styleClass="btn-primary" maxWidth="Infinity"
+                                    onAction="#handleAddItem"/>
+                            <Button fx:id="saveItemButton" text="Save Changes" styleClass="btn-success" maxWidth="Infinity"
+                                    onAction="#handleSaveItem"/>
+                            <HBox spacing="8.0">
+                                <Button fx:id="deleteItemButton" text="Delete" styleClass="btn-danger" HBox.hgrow="ALWAYS"
+                                        maxWidth="Infinity" onAction="#handleDeleteItem"/>
+                                <Button text="Clear" styleClass="btn-secondary" HBox.hgrow="ALWAYS" maxWidth="Infinity"
+                                        onAction="#handleClearForm"/>
+                            </HBox>
+                        </VBox>
+                    </HBox>
+                </Tab>
+            </TabPane>
+        </StackPane>
+    </center>
+</BorderPane>

@@ -1,0 +1,86 @@
+package com.fooddelivery.model.payment;
+import java.time.LocalDateTime;
+
+public class Payment {
+    public static final String STATUS_PENDING = "PENDING";
+    public static final String STATUS_COMPLETED = "COMPLETED";
+    public static final String STATUS_FAILED = "FAILED";
+
+    private static int paymentCount = 0;
+
+    private final String paymentId;
+    private double amount;
+    private LocalDateTime paymentDate;
+    private String status;
+
+    public Payment(double amount) {
+        if (amount < 0) {
+            throw new IllegalArgumentException("Payment amount must not be negative.");
+        }
+        this.paymentId = "PAY_" + (++paymentCount);
+        this.amount = amount;
+        this.paymentDate = LocalDateTime.now();
+        this.status = STATUS_PENDING;
+    }
+
+    public Payment(String paymentId, double amount) {
+        if (paymentId == null || paymentId.isBlank()) {
+            throw new IllegalArgumentException("PaymentId must not be left blank.");
+        }
+        if (amount < 0) {
+            throw new IllegalArgumentException("Payment amount must not be negative.");
+        }
+        this.paymentId = paymentId;
+        this.amount = amount;
+        this.paymentDate = LocalDateTime.now();
+        this.status = STATUS_PENDING;
+    }
+
+    public boolean makePayment(IPaymentGateway gateway) {
+        if (gateway == null) {
+            this.status = STATUS_FAILED;
+            throw new IllegalArgumentException("Payment gateway must not be null.");
+        }
+        boolean success = gateway.processPayment(this.amount);
+        this.paymentDate = LocalDateTime.now();
+        this.status = success ? STATUS_COMPLETED : STATUS_FAILED;
+        return success;
+    }
+
+    static void resetPaymentCount() {
+        paymentCount = 0;
+    }
+
+    public String getPaymentId() {
+        return paymentId;
+    }
+
+    public double getAmount() {
+        return amount;
+    }
+
+    public void setAmount(double amount) {
+        if (amount < 0) {
+            throw new IllegalArgumentException("Payment amount must not be negative.");
+        }
+        this.amount = amount;
+    }
+
+    public LocalDateTime getPaymentDate() {
+        return paymentDate;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    @Override
+    public String toString() {
+        return "Payment{" +
+                "paymentId='" + paymentId + '\'' +
+                ", amount=" + amount +
+                ", paymentDate=" + paymentDate +
+                ", status='" + status + '\'' +
+                '}';
+    }
+}

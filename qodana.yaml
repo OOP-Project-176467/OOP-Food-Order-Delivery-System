@@ -1,0 +1,21 @@
+version: "1.0"
+
+linter: jetbrains/qodana-jvm-community:latest
+
+projectJDK: "21"
+
+profile:
+  name: qodana.recommended
+
+exclude:
+  - name: All
+    paths:
+      - target
+      - .idea
+      - docs
+      - src/main/resources/com/fooddelivery/images
+
+
+failureConditions:
+  severityThresholds:
+    critical: 0
