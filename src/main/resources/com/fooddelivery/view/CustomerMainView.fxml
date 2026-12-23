@@ -4,6 +4,8 @@
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.Tab?>
+<?import javafx.scene.control.TabPane?>
 <?import javafx.scene.control.TableColumn?>
 <?import javafx.scene.control.TableView?>
 <?import javafx.scene.control.TextField?>
@@ -88,51 +90,78 @@
                            wrapText="true"/>
                 </VBox>
 
-                <TextField fx:id="menuSearchField"
-                           promptText="Filter menu items by name or description..."/>
+                <TabPane fx:id="restaurantTabPane"
+                         tabClosingPolicy="UNAVAILABLE"
+                         styleClass="auth-tab-pane"
+                         VBox.vgrow="ALWAYS">
+                    <tabs>
+                        <Tab fx:id="menuTab" text="Menu">
+                            <content>
+                                <VBox spacing="12.0">
+                                    <TextField fx:id="menuSearchField"
+                                               promptText="Filter menu items by name or description..."/>
 
-                <TableView fx:id="menuTableView"
-                           VBox.vgrow="ALWAYS"
-                           styleClass="app-table-view">
-                    <columns>
-                        <TableColumn fx:id="itemNameColumn" text="Dish" prefWidth="150.0"/>
-                        <TableColumn fx:id="itemDescriptionColumn" text="Description" prefWidth="210.0"/>
-                        <TableColumn fx:id="itemPriceColumn" text="Price" prefWidth="105.0"/>
-                        <TableColumn fx:id="itemStatusColumn" text="Status" prefWidth="95.0"/>
-                    </columns>
-                </TableView>
+                                    <TableView fx:id="menuTableView"
+                                               VBox.vgrow="ALWAYS"
+                                               styleClass="app-table-view">
+                                        <columns>
+                                            <TableColumn fx:id="itemNameColumn" text="Dish" prefWidth="150.0"/>
+                                            <TableColumn fx:id="itemDescriptionColumn" text="Description" prefWidth="210.0"/>
+                                            <TableColumn fx:id="itemPriceColumn" text="Price" prefWidth="105.0"/>
+                                            <TableColumn fx:id="itemStatusColumn" text="Status" prefWidth="95.0"/>
+                                        </columns>
+                                    </TableView>
 
-                <HBox styleClass="action-bar" alignment="CENTER_LEFT" spacing="10.0">
-                    <Label fx:id="selectedItemLabel"
-                           text="Select a dish to add"
-                           styleClass="field-label"
-                           HBox.hgrow="ALWAYS"
-                           maxWidth="Infinity"/>
-                    <Label text="Qty:" styleClass="field-label"/>
-                    <Button fx:id="decreaseQtyButton"
-                            text="-"
-                            styleClass="btn-qty"
-                            onAction="#handleDecreaseQuantity"/>
-                    <TextField fx:id="quantityField"
-                               text="1"
-                               prefWidth="56.0"
-                               alignment="CENTER"
-                               onAction="#handleAddToCart"/>
-                    <Button fx:id="increaseQtyButton"
-                            text="+"
-                            styleClass="btn-qty"
-                            onAction="#handleIncreaseQuantity"/>
-                    <Button fx:id="addToCartButton"
-                            text="Add to Cart"
-                            styleClass="btn-primary"
-                            onAction="#handleAddToCart"/>
-                </HBox>
+                                    <HBox styleClass="action-bar" alignment="CENTER_LEFT" spacing="10.0">
+                                        <Label fx:id="selectedItemLabel"
+                                               text="Select a dish to add"
+                                               styleClass="field-label"
+                                               HBox.hgrow="ALWAYS"
+                                               maxWidth="Infinity"/>
+                                        <Label text="Qty:" styleClass="field-label"/>
+                                        <Button fx:id="decreaseQtyButton"
+                                                text="-"
+                                                styleClass="btn-qty"
+                                                onAction="#handleDecreaseQuantity"/>
+                                        <TextField fx:id="quantityField"
+                                                   text="1"
+                                                   prefWidth="56.0"
+                                                   alignment="CENTER"
+                                                   onAction="#handleAddToCart"/>
+                                        <Button fx:id="increaseQtyButton"
+                                                text="+"
+                                                styleClass="btn-qty"
+                                                onAction="#handleIncreaseQuantity"/>
+                                        <Button fx:id="addToCartButton"
+                                                text="Add to Cart"
+                                                styleClass="btn-primary"
+                                                onAction="#handleAddToCart"/>
+                                    </HBox>
 
-                <Label fx:id="cartSummaryLabel"
-                       text="Cart is empty"
-                       styleClass="hint-label"
-                       maxWidth="Infinity"
-                       wrapText="true"/>
+                                    <Label fx:id="cartSummaryLabel"
+                                           text="Cart is empty"
+                                           styleClass="hint-label"
+                                           maxWidth="Infinity"
+                                           wrapText="true"/>
+                                </VBox>
+                            </content>
+                        </Tab>
+
+                        <Tab fx:id="reviewsTab" text="Reviews (0)">
+                            <content>
+                                <VBox spacing="10.0">
+                                    <Label fx:id="reviewsSummaryLabel"
+                                           text="No reviews yet"
+                                           styleClass="subtitle-label"
+                                           wrapText="true"/>
+                                    <ListView fx:id="reviewsListView"
+                                              VBox.vgrow="ALWAYS"
+                                              styleClass="app-list-view"/>
+                                </VBox>
+                            </content>
+                        </Tab>
+                    </tabs>
+                </TabPane>
             </VBox>
         </HBox>
     </center>
