@@ -128,4 +128,23 @@ class CustomerMainControllerTest {
     void testFormatCurrency_ShouldFormatWithThousandSeparators() {
         assertEquals("45,000 VND", CustomerMainController.formatCurrency(45000));
     }
+
+    @Test
+    void testFormatStarRating_ValidRatings_ShouldRenderStarsAndScore() {
+        assertEquals("★★★★★ (5/5)", CustomerMainController.formatStarRating(5));
+        assertEquals("★★★☆☆ (3/5)", CustomerMainController.formatStarRating(3));
+        assertEquals("☆☆☆☆☆ (0/5)", CustomerMainController.formatStarRating(-1));
+    }
+
+    @Test
+    void testFindRestaurantsInCart_ItemsFromMultipleStores_ShouldReturnDistinctRestaurantsInOrder() throws Exception {
+        cart.addItem(phoRestaurant.getMenu().findItem("ITEM_1"), 1);
+        cart.addItem(bunRestaurant.getMenu().findItem("ITEM_3"), 2);
+
+        List<Restaurant> stores = CustomerMainController.findRestaurantsInCart(cart, restaurants);
+
+        assertEquals(2, stores.size());
+        assertEquals("RES_1", stores.get(0).getRestaurantId());
+        assertEquals("RES_2", stores.get(1).getRestaurantId());
+    }
 }

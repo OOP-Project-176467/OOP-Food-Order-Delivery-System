@@ -176,4 +176,94 @@ class CartCheckoutControllerTest {
         assertFalse(cart.isEmpty());
         assertTrue(dataStore.getOrders().isEmpty());
     }
+
+    @Test
+    void testGroupCartItemsByRestaurant_MultipleStores_ShouldGroupItemsByOwner() throws Exception {
+        Restaurant bunRestaurant = dataStore.findRestaurantById("RES_2").orElseThrow();
+        cart.addItem(bunRestaurant.getMenu().findItem("ITEM_4"), 1);
+
+        var grouped = CartCheckoutController.groupCartItemsByRestaurant(cart, dataStore.getRestaurants());
+
+        assertEquals(2, grouped.size());
+        assertEquals(2, grouped.get(restaurant).size());
+        assertEquals(1, grouped.get(bunRestaurant).size());
+    }
+
+    @Test
+    void testCheckoutOrders_MultipleStoresWithVoucher_ShouldSplitOrdersAndApplyVoucherToLargestOrder() throws Exception {
+        Restaurant bunRestaurant = dataStore.findRestaurantById("RES_2").orElseThrow();
+        // RES_1 subtotal = 95,000; RES_2 subtotal = 50,000 -> voucher WELCOME10 (10,000) goes to RES_1
+        cart.addItem(bunRestaurant.getMenu().findItem("ITEM_4"), 1);
+
+        Voucher welcome = CartCheckoutController.validateVoucher(dataStore, "WELCOME10");
+        assertEquals(10000, CartCheckoutController.calculateMultiStoreDiscount(cart, dataStore.getRestaurants(), welcome));
+        assertEquals(135000, CartCheckoutController.calculateMultiStoreFinalTotal(cart, dataStore.getRestaurants(), welcome));
+
+        var orders = CartCheckoutController.checkoutOrders(
+                orderService,
+                dataStore,
+                customer,
+                cart,
+                "55 Le Thanh Nghi",
+                "WELCOME10",
+                new ExternalPaymentGateway(CartCheckoutController.GATEWAY_VNPAY)
+        );
+
+        assertEquals(2, orders.size());
+        Order phoOrder = orders.get(0);
+        Order bunOrder = orders.get(1);
+        assertEquals("RES_1", phoOrder.getRestaurant().getRestaurantId());
+        assertEquals(85000, phoOrder.getTotalAmount());
+        assertEquals(10000, phoOrder.getDiscount());
+        assertEquals(Order.STATUS_CONFIRMED, phoOrder.getStatus());
+
+        assertEquals("RES_2", bunOrder.getRestaurant().getRestaurantId());
+        assertEquals(50000, bunOrder.getTotalAmount());
+        assertEquals(0, bunOrder.getDiscount());
+        assertEquals(Order.STATUS_CONFIRMED, bunOrder.getStatus());
+
+        assertTrue(cart.isEmpty());
+        assertEquals(2, dataStore.getOrders().size());
+    }
+
+    @Test
+    void testCheckoutOrders_UnavailableItemInSecondStore_ShouldThrowWithoutCreatingAnyOrder() throws Exception {
+        Restaurant bunRestaurant = dataStore.findRestaurantById("RES_2").orElseThrow();
+        MenuItem bunCha = bunRestaurant.getMenu().findItem("ITEM_4");
+        cart.addItem(bunCha, 1);
+        bunCha.setAvailable(false);
+        try {
+            assertThrows(ItemNotFoundException.class, () -> CartCheckoutController.checkoutOrders(
+                    orderService,
+                    dataStore,
+                    customer,
+                    cart,
+                    "55 Le Thanh Nghi",
+                    null,
+                    new ExternalPaymentGateway()
+            ));
+            assertFalse(cart.isEmpty());
+            assertTrue(dataStore.getOrders().isEmpty());
+        } finally {
+            bunCha.setAvailable(true);
+        }
+    }
+
+    @Test
+    void testCheckoutOrders_ExpiredVoucherWithMultipleStores_ShouldThrowWithoutCreatingAnyOrder() throws Exception {
+        Restaurant bunRestaurant = dataStore.findRestaurantById("RES_2").orElseThrow();
+        cart.addItem(bunRestaurant.getMenu().findItem("ITEM_4"), 1);
+
+        assertThrows(InvalidVoucherException.class, () -> CartCheckoutController.checkoutOrders(
+                orderService,
+                dataStore,
+                customer,
+                cart,
+                "55 Le Thanh Nghi",
+                "EXPIRED5",
+                new ExternalPaymentGateway()
+        ));
+        assertFalse(cart.isEmpty());
+        assertTrue(dataStore.getOrders().isEmpty());
+    }
 }
