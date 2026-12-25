@@ -3,6 +3,7 @@ package com.fooddelivery.database;
 import com.fooddelivery.exception.AuthenticationException;
 import com.fooddelivery.model.order.Cart;
 import com.fooddelivery.model.order.Order;
+import com.fooddelivery.model.order.OrderStatus;
 import com.fooddelivery.model.payment.ExternalPaymentGateway;
 import com.fooddelivery.model.restaurant.MenuItem;
 import com.fooddelivery.model.restaurant.Restaurant;
@@ -107,8 +108,8 @@ class SqliteWorkflowPersistenceTest {
         orderService.rejectOrder(rejected);
 
         DataStore restarted = openStore();
-        assertEquals(Order.STATUS_READY, restarted.findOrderById(ready.getOrderId()).orElseThrow().getStatus());
-        assertEquals(Order.STATUS_CANCELLED, restarted.findOrderById(rejected.getOrderId()).orElseThrow().getStatus());
+        assertEquals(OrderStatus.READY, restarted.findOrderById(ready.getOrderId()).orElseThrow().getStatus());
+        assertEquals(OrderStatus.CANCELLED, restarted.findOrderById(rejected.getOrderId()).orElseThrow().getStatus());
     }
 
     @Test
@@ -122,9 +123,9 @@ class SqliteWorkflowPersistenceTest {
         DataStore restarted = openStore();
         Driver reloadedDriver = (Driver) restarted.authenticate("driver", DataStore.DEFAULT_PASSWORD);
         Order reloadedOrder = restarted.findOrderById(order.getOrderId()).orElseThrow();
-        assertEquals(Order.STATUS_DELIVERING, reloadedOrder.getStatus());
+        assertEquals(OrderStatus.DELIVERING, reloadedOrder.getStatus());
         assertSame(reloadedDriver, reloadedOrder.getDriver());
-        assertFalse(reloadedDriver.getAvailable());
+        assertFalse(reloadedDriver.isAvailable());
         assertSame(reloadedOrder, new OrderService(restarted).getCurrentDelivery(reloadedDriver));
     }
 
@@ -137,8 +138,8 @@ class SqliteWorkflowPersistenceTest {
         DataStore restarted = openStore();
         Driver reloadedDriver = (Driver) restarted.authenticate("driver", DataStore.DEFAULT_PASSWORD);
         Order reloadedOrder = restarted.findOrderById(order.getOrderId()).orElseThrow();
-        assertEquals(Order.STATUS_DELIVERED, reloadedOrder.getStatus());
-        assertTrue(reloadedDriver.getAvailable());
+        assertEquals(OrderStatus.DELIVERED, reloadedOrder.getStatus());
+        assertTrue(reloadedDriver.isAvailable());
         assertEquals(1, reloadedOrder.getReview().getRating());
         assertEquals(1.0f, restarted.findRestaurantById("RES_1").orElseThrow().getRating());
     }

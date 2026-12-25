@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS orders (
     FOREIGN KEY (customer_id) REFERENCES users(user_id),
     FOREIGN KEY (driver_id) REFERENCES users(user_id),
     FOREIGN KEY (restaurant_id) REFERENCES restaurants(restaurant_id),
-    FOREIGN KEY (voucher_code) REFERENCES vouchers(code)
+    FOREIGN KEY (voucher_code) REFERENCES vouchers(code) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS order_items (

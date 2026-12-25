@@ -3,6 +3,7 @@ package com.fooddelivery.service;
 import com.fooddelivery.exception.InvalidOperationException;
 import com.fooddelivery.model.order.Cart;
 import com.fooddelivery.model.order.Order;
+import com.fooddelivery.model.order.OrderStatus;
 import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.Customer;
 import com.fooddelivery.model.user.Driver;
@@ -50,7 +51,7 @@ class OrderServiceWorkflowTest {
 
         orderService.acceptOrder(order);
 
-        assertEquals(Order.STATUS_PREPARING, order.getStatus());
+        assertEquals(OrderStatus.PREPARING, order.getStatus());
     }
 
     @Test
@@ -58,7 +59,7 @@ class OrderServiceWorkflowTest {
         Order order = newOrder();
 
         assertThrows(InvalidOperationException.class, () -> orderService.markOrderReady(order));
-        assertEquals(Order.STATUS_PENDING, order.getStatus());
+        assertEquals(OrderStatus.PENDING, order.getStatus());
     }
 
     @Test
@@ -75,7 +76,7 @@ class OrderServiceWorkflowTest {
 
         orderService.rejectOrder(order);
 
-        assertEquals(Order.STATUS_CANCELLED, order.getStatus());
+        assertEquals(OrderStatus.CANCELLED, order.getStatus());
         assertFalse(order.isActive());
     }
 
@@ -96,8 +97,8 @@ class OrderServiceWorkflowTest {
         orderService.deliverOrder(driver, order);
 
         assertSame(driver, order.getDriver());
-        assertEquals(Order.STATUS_DELIVERING, order.getStatus());
-        assertFalse(driver.getAvailable());
+        assertEquals(OrderStatus.DELIVERING, order.getStatus());
+        assertFalse(driver.isAvailable());
         assertSame(order, orderService.getCurrentDelivery(driver));
         assertTrue(dataStore.findOrdersWaitingForDriver().isEmpty());
     }
@@ -147,8 +148,8 @@ class OrderServiceWorkflowTest {
 
         orderService.completeDelivery(driver, order);
 
-        assertEquals(Order.STATUS_DELIVERED, order.getStatus());
-        assertTrue(driver.getAvailable());
+        assertEquals(OrderStatus.DELIVERED, order.getStatus());
+        assertTrue(driver.isAvailable());
         assertNull(orderService.getCurrentDelivery(driver));
         assertNotNull(orderService.submitReview(order, 5, "Fast delivery"));
     }
@@ -160,7 +161,7 @@ class OrderServiceWorkflowTest {
         orderService.deliverOrder(driver, order);
 
         assertThrows(InvalidOperationException.class, () -> orderService.completeDelivery(otherDriver, order));
-        assertEquals(Order.STATUS_DELIVERING, order.getStatus());
+        assertEquals(OrderStatus.DELIVERING, order.getStatus());
     }
 
     @Test

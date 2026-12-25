@@ -2,6 +2,7 @@ package com.fooddelivery.service;
 
 import com.fooddelivery.model.order.Cart;
 import com.fooddelivery.model.order.Order;
+import com.fooddelivery.model.order.OrderStatus;
 import com.fooddelivery.model.payment.ExternalPaymentGateway;
 import com.fooddelivery.model.restaurant.MenuItem;
 import com.fooddelivery.model.restaurant.Restaurant;
@@ -54,12 +55,12 @@ class EndToEndFlowTest {
         assertTrue(dataStore.findOrdersWaitingForDriver().contains(order));
         orderService.deliverOrder(driver, order);
         Order seenByCustomer = dataStore.findOrdersByCustomer(customer).get(0);
-        assertEquals(Order.STATUS_DELIVERING, seenByCustomer.getStatus());
+        assertEquals(OrderStatus.DELIVERING, seenByCustomer.getStatus());
         assertSame(driver, seenByCustomer.getDriver());
         orderService.completeDelivery(driver, order);
 
         // Customer: sees DELIVERED and reviews it
-        assertEquals(Order.STATUS_DELIVERED, dataStore.findOrdersByCustomer(customer).get(0).getStatus());
+        assertEquals(OrderStatus.DELIVERED, dataStore.findOrdersByCustomer(customer).get(0).getStatus());
         orderService.submitReview(order, 4, "Hot and fresh");
         assertEquals(4, dataStore.findOrderById(order.getOrderId()).orElseThrow().getReview().getRating());
     }

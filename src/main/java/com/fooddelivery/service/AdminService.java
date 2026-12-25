@@ -4,13 +4,11 @@ import com.fooddelivery.exception.InvalidInputException;
 import com.fooddelivery.exception.InvalidOperationException;
 import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.Admin;
-import com.fooddelivery.model.user.Customer;
-import com.fooddelivery.model.user.Driver;
-import com.fooddelivery.model.user.RestaurantStaff;
 import com.fooddelivery.model.user.User;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -100,7 +98,10 @@ public class AdminService {
     }
 
     public boolean canManageUser(Admin currentAdmin, User target) {
-        return currentAdmin != null && target != null && target != currentAdmin && !(target instanceof Admin);
+        return currentAdmin != null
+                && target != null
+                && !Objects.equals(target, currentAdmin)
+                && target.canBeManagedByAdmin();
     }
 
     public static boolean matchesRole(User user, String roleFilter) {
@@ -110,18 +111,13 @@ public class AdminService {
         if (roleFilter == null || ROLE_ALL.equals(roleFilter)) {
             return true;
         }
-        switch (roleFilter) {
-            case ROLE_CUSTOMER:
-                return user instanceof Customer;
-            case ROLE_STAFF:
-                return user instanceof RestaurantStaff;
-            case ROLE_DRIVER:
-                return user instanceof Driver;
-            case ROLE_ADMIN:
-                return user instanceof Admin;
-            default:
-                return true;
-        }
+        return switch (roleFilter) {
+            case ROLE_CUSTOMER -> User.TYPE_CUSTOMER.equals(user.getUserType());
+            case ROLE_STAFF -> User.TYPE_STAFF.equals(user.getUserType());
+            case ROLE_DRIVER -> User.TYPE_DRIVER.equals(user.getUserType());
+            case ROLE_ADMIN -> User.TYPE_ADMIN.equals(user.getUserType());
+            default -> true;
+        };
     }
 
     public static boolean matchesSearch(User user, String keyword) {
@@ -140,10 +136,10 @@ public class AdminService {
         if (currentAdmin == null || target == null) {
             throw new IllegalArgumentException("Admin and target user must not be null");
         }
-        if (target == currentAdmin) {
+        if (Objects.equals(target, currentAdmin)) {
             throw new InvalidOperationException("You cannot " + action + " your own account");
         }
-        if (target instanceof Admin) {
+        if (!target.canBeManagedByAdmin()) {
             throw new InvalidOperationException("Administrator accounts cannot be " + action
                     + (action.endsWith("e") ? "d" : "ed"));
         }
