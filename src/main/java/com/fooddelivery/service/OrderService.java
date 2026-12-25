@@ -1,7 +1,9 @@
 package com.fooddelivery.service;
 
 import com.fooddelivery.exception.EmptyCartException;
+import com.fooddelivery.exception.InvalidInputException;
 import com.fooddelivery.exception.InvalidOperationException;
+import com.fooddelivery.exception.InvalidQuantityException;
 import com.fooddelivery.exception.InvalidVoucherException;
 import com.fooddelivery.exception.ItemNotFoundException;
 import com.fooddelivery.model.order.Cart;
@@ -18,9 +20,19 @@ import com.fooddelivery.model.user.Customer;
 import com.fooddelivery.model.user.Driver;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 public class OrderService {
+    public static final int MAX_REVIEW_COMMENT_LENGTH = 500;
+    public static final String FILTER_ACTIVE = "In progress";
+    public static final String FILTER_ALL = "All orders";
+    public static final String FILTER_NEW = "New";
+    public static final String FILTER_PREPARING = "Preparing";
+    public static final String FILTER_DONE = "Completed / cancelled";
+
     private final DataStore dataStore;
 
     public OrderService() {
@@ -61,6 +73,177 @@ public class OrderService {
         return order;
     }
 
+    public Voucher validateVoucher(String rawCode) throws InvalidVoucherException {
+        if (rawCode == null || rawCode.trim().isEmpty()) {
+            throw new InvalidVoucherException("Please enter a voucher code.");
+        }
+        String code = rawCode.trim();
+        Voucher voucher = this.dataStore.findVoucherByCode(code)
+                .orElseThrow(() -> new InvalidVoucherException("Voucher \"" + code + "\" does not exist."));
+        if (!voucher.isValid()) {
+            throw new InvalidVoucherException("Voucher \"" + voucher.getCode() + "\" is invalid or expired.");
+        }
+        return voucher;
+    }
+
+    public static double calculateDiscount(double subtotal, Voucher voucher) {
+        if (voucher == null || subtotal <= 0) {
+            return 0.0;
+        }
+        return Math.min(voucher.getDiscountAmount(), subtotal);
+    }
+
+    public static double calculateFinalTotal(double subtotal, Voucher voucher) {
+        return Math.max(0.0, subtotal - calculateDiscount(subtotal, voucher));
+    }
+
+    public double calculateMultiStoreDiscount(Cart cart, Voucher voucher) {
+        return calculateMultiStoreDiscount(cart, this.dataStore.getRestaurants(), voucher);
+    }
+
+    public static double calculateMultiStoreDiscount(Cart cart, List<Restaurant> restaurants, Voucher voucher) {
+        if (voucher == null || cart == null || cart.isEmpty()) {
+            return 0.0;
+        }
+        try {
+            Map<Restaurant, List<CartItem>> grouped = CartService.groupItemsByRestaurant(cart, restaurants);
+            double maxGroupSubtotal = 0.0;
+            for (List<CartItem> items : grouped.values()) {
+                double groupSubtotal = items.stream().mapToDouble(CartItem::getSubtotal).sum();
+                if (groupSubtotal > maxGroupSubtotal) {
+                    maxGroupSubtotal = groupSubtotal;
+                }
+            }
+            return Math.min(voucher.getDiscountAmount(), maxGroupSubtotal);
+        } catch (ItemNotFoundException e) {
+            return calculateDiscount(cart.calculateTotal(), voucher);
+        }
+    }
+
+    public double calculateMultiStoreFinalTotal(Cart cart, Voucher voucher) {
+        return calculateMultiStoreFinalTotal(cart, this.dataStore.getRestaurants(), voucher);
+    }
+
+    public static double calculateMultiStoreFinalTotal(Cart cart, List<Restaurant> restaurants, Voucher voucher) {
+        if (cart == null || cart.isEmpty()) {
+            return 0.0;
+        }
+        return Math.max(0.0, cart.calculateTotal() - calculateMultiStoreDiscount(cart, restaurants, voucher));
+    }
+
+    public String resolveDeliveryAddress(Customer customer, String rawAddress) throws InvalidInputException {
+        if (customer == null) {
+            throw new IllegalArgumentException("Customer must not be null");
+        }
+        String effectiveAddress = (rawAddress == null || rawAddress.isBlank())
+                ? customer.getDeliveryAddress()
+                : rawAddress.trim();
+        if (effectiveAddress == null || effectiveAddress.isBlank()) {
+            throw new InvalidInputException("Please enter a delivery address.");
+        }
+        return effectiveAddress;
+    }
+
+    public Order checkoutOrder(
+            Customer customer,
+            Restaurant restaurant,
+            Cart cart,
+            String deliveryAddress,
+            String voucherCode,
+            IPaymentGateway gateway
+    ) throws EmptyCartException, ItemNotFoundException, InvalidVoucherException {
+        if (customer == null) {
+            throw new IllegalArgumentException("Customer must not be null.");
+        }
+        if (cart == null || cart.isEmpty()) {
+            throw new EmptyCartException();
+        }
+
+        Restaurant targetRestaurant = CartService.resolveCartRestaurant(cart, restaurant, this.dataStore.getRestaurants());
+        if (targetRestaurant == null) {
+            throw new ItemNotFoundException("Restaurant for cart items could not be found.");
+        }
+
+        Voucher validatedVoucher = null;
+        if (voucherCode != null && !voucherCode.trim().isEmpty()) {
+            validatedVoucher = validateVoucher(voucherCode);
+        }
+
+        Order order = placeOrder(customer, targetRestaurant, cart, deliveryAddress);
+        if (validatedVoucher != null) {
+            applyVoucher(order, validatedVoucher.getCode());
+        }
+        payOrder(order, gateway);
+        return order;
+    }
+
+    public List<Order> checkoutOrders(
+            Customer customer,
+            Cart cart,
+            String deliveryAddress,
+            String voucherCode,
+            IPaymentGateway gateway
+    ) throws EmptyCartException, ItemNotFoundException, InvalidVoucherException {
+        if (customer == null) {
+            throw new IllegalArgumentException("Customer must not be null.");
+        }
+        if (cart == null || cart.isEmpty()) {
+            throw new EmptyCartException();
+        }
+
+        Map<Restaurant, List<CartItem>> grouped = CartService.groupItemsByRestaurant(cart, this.dataStore.getRestaurants());
+
+        // Atomic pre-validation across every store before creating any order.
+        for (Map.Entry<Restaurant, List<CartItem>> entry : grouped.entrySet()) {
+            Restaurant store = entry.getKey();
+            for (CartItem item : entry.getValue()) {
+                MenuItem menuItem = store.getMenu().findItem(item.getMenuItem().getItemId());
+                if (!menuItem.isAvailable()) {
+                    throw new ItemNotFoundException(menuItem.getName() + " is currently unavailable");
+                }
+            }
+        }
+
+        Voucher validatedVoucher = null;
+        if (voucherCode != null && !voucherCode.trim().isEmpty()) {
+            validatedVoucher = validateVoucher(voucherCode);
+        }
+
+        Restaurant voucherTarget = null;
+        if (validatedVoucher != null) {
+            double maxSubtotal = -1.0;
+            for (Map.Entry<Restaurant, List<CartItem>> entry : grouped.entrySet()) {
+                double groupSubtotal = entry.getValue().stream().mapToDouble(CartItem::getSubtotal).sum();
+                if (groupSubtotal > maxSubtotal) {
+                    maxSubtotal = groupSubtotal;
+                    voucherTarget = entry.getKey();
+                }
+            }
+        }
+
+        List<Order> createdOrders = new ArrayList<>();
+        for (Map.Entry<Restaurant, List<CartItem>> entry : grouped.entrySet()) {
+            Restaurant store = entry.getKey();
+            Cart storeCart = new Cart();
+            for (CartItem item : entry.getValue()) {
+                try {
+                    storeCart.addItem(item.getMenuItem(), item.getQuantity());
+                } catch (InvalidQuantityException e) {
+                    throw new IllegalStateException("Invalid quantity in cart for " + item.getMenuItem().getName(), e);
+                }
+            }
+            Order order = placeOrder(customer, store, storeCart, deliveryAddress);
+            if (validatedVoucher != null && store == voucherTarget) {
+                applyVoucher(order, validatedVoucher.getCode());
+            }
+            payOrder(order, gateway);
+            createdOrders.add(order);
+        }
+
+        cart.clear();
+        return createdOrders;
+    }
+
     public double applyVoucher(Order order, String voucherCode) throws InvalidVoucherException {
         requireOrder(order);
         Voucher voucher = this.dataStore.findVoucherByCode(voucherCode)
@@ -91,6 +274,16 @@ public class OrderService {
         this.dataStore.updateOrder(order);
     }
 
+    public static String validateReviewInput(int rating, String comment) {
+        if (rating < 1 || rating > 5) {
+            return "Please choose a rating from 1 to 5 stars.";
+        }
+        if (comment != null && comment.trim().length() > MAX_REVIEW_COMMENT_LENGTH) {
+            return "Comment must be at most " + MAX_REVIEW_COMMENT_LENGTH + " characters.";
+        }
+        return null;
+    }
+
     public Review submitReview(Order order, int rating, String comment) {
         requireOrder(order);
         if (!Order.STATUS_DELIVERED.equals(order.getStatus())) {
@@ -98,6 +291,10 @@ public class OrderService {
         }
         if (order.getReview() != null) {
             throw new IllegalStateException("This order has already been reviewed");
+        }
+        String validationError = validateReviewInput(rating, comment);
+        if (validationError != null) {
+            throw new IllegalArgumentException(validationError);
         }
         Review review = new Review(rating, comment);
         order.setReview(review);
@@ -116,6 +313,69 @@ public class OrderService {
         }
         this.dataStore.updateOrder(order);
         return review;
+    }
+
+    // ---------------------------------------------------------------- Queries & filtering
+
+    public List<Order> getCustomerOrders(Customer customer) {
+        return this.dataStore.findOrdersByCustomer(customer).stream()
+                .sorted(Comparator.comparing(Order::getOrderDate).reversed())
+                .collect(Collectors.toList());
+    }
+
+    public List<Order> getRestaurantOrders(Restaurant restaurant, String filter) {
+        if (restaurant == null) {
+            return List.of();
+        }
+        return this.dataStore.findOrdersByRestaurant(restaurant).stream()
+                .filter(order -> matchesFilter(order, filter))
+                .sorted(Comparator.comparing(Order::getOrderDate).reversed())
+                .collect(Collectors.toList());
+    }
+
+    public long countNewOrders(Restaurant restaurant) {
+        if (restaurant == null) {
+            return 0;
+        }
+        return this.dataStore.findOrdersByRestaurant(restaurant).stream()
+                .filter(OrderService::isNewOrder)
+                .count();
+    }
+
+    public List<Order> getWaitingOrdersForDriver() {
+        return this.dataStore.findOrdersWaitingForDriver();
+    }
+
+    public List<Order> getDriverHistory(Driver driver) {
+        requireDriver(driver);
+        return this.dataStore.findOrdersByDriver(driver).stream()
+                .sorted(Comparator.comparing(Order::getOrderDate).reversed())
+                .collect(Collectors.toList());
+    }
+
+    public static boolean isNewOrder(Order order) {
+        return order != null
+                && (Order.STATUS_PENDING.equals(order.getStatus()) || Order.STATUS_CONFIRMED.equals(order.getStatus()));
+    }
+
+    public static boolean matchesFilter(Order order, String filter) {
+        if (order == null) {
+            return false;
+        }
+        if (filter == null || FILTER_ALL.equals(filter)) {
+            return true;
+        }
+        switch (filter) {
+            case FILTER_NEW:
+                return isNewOrder(order);
+            case FILTER_PREPARING:
+                return Order.STATUS_PREPARING.equals(order.getStatus());
+            case FILTER_DONE:
+                return !order.isActive();
+            case FILTER_ACTIVE:
+            default:
+                return order.isActive();
+        }
     }
 
     // ---------------------------------------------------------------- Restaurant staff workflow

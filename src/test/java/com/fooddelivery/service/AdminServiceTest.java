@@ -7,6 +7,7 @@ import com.fooddelivery.model.order.Cart;
 import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.Admin;
 import com.fooddelivery.model.user.Customer;
+import com.fooddelivery.model.user.Driver;
 import com.fooddelivery.model.user.RestaurantStaff;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -117,5 +118,23 @@ class AdminServiceTest {
 
         assertThrows(InvalidOperationException.class, () -> adminService.deleteRestaurant(restaurant));
         assertTrue(dataStore.getRestaurants().contains(restaurant));
+    }
+
+    @Test
+    void testMatchesRoleAndSearch_Users_ShouldFilterCorrectly() throws Exception {
+        Driver driver = (Driver) dataStore.authenticate("driver", DataStore.DEFAULT_PASSWORD);
+
+        assertTrue(AdminService.matchesRole(driver, AdminService.ROLE_DRIVER));
+        assertFalse(AdminService.matchesRole(customer, AdminService.ROLE_DRIVER));
+        assertTrue(AdminService.matchesRole(admin, AdminService.ROLE_ALL));
+
+        assertTrue(AdminService.matchesSearch(customer, " CUST "));
+        assertTrue(AdminService.matchesSearch(driver, "driver@fooddelivery"));
+        assertFalse(AdminService.matchesSearch(customer, "driver"));
+        assertTrue(AdminService.matchesSearch(customer, ""));
+
+        assertEquals(1, adminService.filterUsers(AdminService.ROLE_DRIVER, "driver").size());
+        assertTrue(adminService.canManageUser(admin, customer));
+        assertFalse(adminService.canManageUser(admin, admin));
     }
 }

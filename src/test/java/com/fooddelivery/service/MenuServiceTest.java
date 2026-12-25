@@ -9,6 +9,8 @@ import com.fooddelivery.model.user.RestaurantStaff;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class MenuServiceTest {
@@ -107,5 +109,36 @@ class MenuServiceTest {
 
         assertThrows(ItemNotFoundException.class, () -> restaurant.getMenu().findItem("ITEM_1"));
         assertThrows(ItemNotFoundException.class, () -> menuService.removeMenuItem(restaurant, "ITEM_1"));
+    }
+
+    @Test
+    void testFilterRestaurants_BlankKeyword_ShouldReturnAllRestaurants() {
+        List<Restaurant> result = menuService.searchRestaurants("   ");
+
+        assertEquals(2, result.size());
+    }
+
+    @Test
+    void testFilterRestaurants_ByNameAddressOrDish_ShouldReturnMatchingRestaurants() {
+        List<Restaurant> byName = menuService.searchRestaurants("huong lien");
+        List<Restaurant> byAddress = menuService.searchRestaurants("ta quang buu");
+        List<Restaurant> byDish = menuService.searchRestaurants("beef noodle");
+        List<Restaurant> noMatch = menuService.searchRestaurants("pizza");
+
+        assertEquals(1, byName.size());
+        assertEquals("RES_2", byName.get(0).getRestaurantId());
+        assertEquals(1, byAddress.size());
+        assertEquals("RES_1", byAddress.get(0).getRestaurantId());
+        assertEquals(1, byDish.size());
+        assertEquals("RES_1", byDish.get(0).getRestaurantId());
+        assertTrue(noMatch.isEmpty());
+    }
+
+    @Test
+    void testFilterMenuItems_ByKeyword_ShouldReturnMatchingDishes() {
+        List<MenuItem> result = MenuService.filterMenuItems(restaurant.getMenu().getItems(), "pho bo");
+
+        assertEquals(1, result.size());
+        assertEquals("ITEM_1", result.get(0).getItemId());
     }
 }

@@ -26,7 +26,7 @@ public class Driver extends User {
     }
 
     public String getVehicleNumber() { return this.vehicleNumber; }
-    public void setVehicleNumber(String vehicleNumber) { this.vehicleNumber = this.vehicleNumber; }
+    public void setVehicleNumber(String vehicleNumber) { this.vehicleNumber = vehicleNumber; }
 
     public boolean getAvailable() { return this.isAvailable; }
     public void setAvailable(boolean isAvailable) { this.isAvailable = isAvailable; }

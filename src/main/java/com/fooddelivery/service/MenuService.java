@@ -3,13 +3,17 @@ package com.fooddelivery.service;
 import com.fooddelivery.exception.InvalidInputException;
 import com.fooddelivery.exception.InvalidOperationException;
 import com.fooddelivery.exception.ItemNotFoundException;
+import com.fooddelivery.model.order.Order;
 import com.fooddelivery.model.restaurant.MenuItem;
 import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.RestaurantStaff;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
 /**
- * Menu management used by restaurant staff: validates input and changes the restaurant's menu in place,
- * so every screen that reads the menu from {@link DataStore} sees the new data.
+ * Restaurant and menu operations: browsing/searching menus for customers and managing menus for staff.
  */
 public class MenuService {
     private final DataStore dataStore;
@@ -74,6 +78,75 @@ public class MenuService {
         requireRestaurant(restaurant);
         restaurant.getMenu().removeItem(itemId);
         this.dataStore.persistMenuItemDeletion(itemId);
+    }
+
+    public List<Restaurant> searchRestaurants(String keyword) {
+        return filterRestaurants(this.dataStore.getRestaurants(), keyword);
+    }
+
+    public List<Order> getReviewedOrders(String restaurantId) {
+        return this.dataStore.findReviewedOrdersByRestaurant(restaurantId);
+    }
+
+    public double calculateAverageRating(Restaurant restaurant, List<Order> reviewedOrders) {
+        double fallback = restaurant == null ? 0.0 : restaurant.getRating();
+        if (reviewedOrders == null || reviewedOrders.isEmpty()) {
+            return fallback;
+        }
+        return reviewedOrders.stream()
+                .filter(order -> order.getReview() != null)
+                .mapToInt(order -> order.getReview().getRating())
+                .average()
+                .orElse(fallback);
+    }
+
+    public static List<Restaurant> filterRestaurants(List<Restaurant> restaurants, String keyword) {
+        if (restaurants == null) {
+            return List.of();
+        }
+        if (keyword == null || keyword.trim().isEmpty()) {
+            return new ArrayList<>(restaurants);
+        }
+        String query = keyword.trim().toLowerCase(Locale.ROOT);
+        List<Restaurant> matches = new ArrayList<>();
+        for (Restaurant restaurant : restaurants) {
+            if (containsIgnoreCase(restaurant.getName(), query)
+                    || containsIgnoreCase(restaurant.getAddress(), query)
+                    || hasMatchingMenuItem(restaurant, query)) {
+                matches.add(restaurant);
+            }
+        }
+        return matches;
+    }
+
+    public static List<MenuItem> filterMenuItems(List<MenuItem> items, String keyword) {
+        if (items == null) {
+            return List.of();
+        }
+        if (keyword == null || keyword.trim().isEmpty()) {
+            return new ArrayList<>(items);
+        }
+        String query = keyword.trim().toLowerCase(Locale.ROOT);
+        List<MenuItem> matches = new ArrayList<>();
+        for (MenuItem item : items) {
+            if (containsIgnoreCase(item.getName(), query) || containsIgnoreCase(item.getDescription(), query)) {
+                matches.add(item);
+            }
+        }
+        return matches;
+    }
+
+    private static boolean hasMatchingMenuItem(Restaurant restaurant, String query) {
+        for (MenuItem item : restaurant.getMenu().getItems()) {
+            if (containsIgnoreCase(item.getName(), query) || containsIgnoreCase(item.getDescription(), query)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean containsIgnoreCase(String value, String lowerQuery) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(lowerQuery);
     }
 
     static String validateName(String name) throws InvalidInputException {

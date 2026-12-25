@@ -9,7 +9,6 @@ import com.fooddelivery.model.user.Customer;
 import com.fooddelivery.model.user.Driver;
 import com.fooddelivery.model.user.User;
 import com.fooddelivery.service.AppSession;
-import com.fooddelivery.service.DataStore;
 import com.fooddelivery.service.OrderService;
 import com.fooddelivery.util.AlertHelper;
 import com.fooddelivery.util.FormatUtil;
@@ -31,7 +30,6 @@ import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -39,7 +37,6 @@ import java.util.stream.Collectors;
  * Controller for OrderTrackingView.fxml: the customer's order list with live status updates and reviews.
  */
 public class OrderTrackingController {
-    static final int MAX_COMMENT_LENGTH = 500;
     static final String[] PROGRESS_STEPS = {
             Order.STATUS_PENDING, Order.STATUS_PREPARING, Order.STATUS_READY,
             Order.STATUS_DELIVERING, Order.STATUS_DELIVERED
@@ -142,9 +139,7 @@ public class OrderTrackingController {
     /** Reloads the customer's orders, keeping the current selection. Called by the auto-refresh timer too. */
     private void refresh() {
         Order selected = ordersTable.getSelectionModel().getSelectedItem();
-        List<Order> latest = DataStore.getInstance().findOrdersByCustomer(customer).stream()
-                .sorted(Comparator.comparing(Order::getOrderDate).reversed())
-                .collect(Collectors.toList());
+        List<Order> latest = orderService.getCustomerOrders(customer);
         orders.setAll(latest);
         ordersTable.refresh();
         long active = latest.stream().filter(Order::isActive).count();
@@ -254,7 +249,7 @@ public class OrderTrackingController {
             AlertHelper.showWarning("No Order Selected", "Please select an order to review.");
             return;
         }
-        String validationError = validateReviewInput(selectedRating, reviewCommentArea.getText());
+        String validationError = OrderService.validateReviewInput(selectedRating, reviewCommentArea.getText());
         if (validationError != null) {
             AlertHelper.showWarning("Invalid Review", validationError);
             return;
@@ -268,16 +263,6 @@ public class OrderTrackingController {
         }
         AlertHelper.showSuccess("Thank You!", "Your review for " + order.getOrderId() + " has been submitted.");
         refresh();
-    }
-
-    static String validateReviewInput(int rating, String comment) {
-        if (rating < 1 || rating > 5) {
-            return "Please choose a rating from 1 to 5 stars.";
-        }
-        if (comment != null && comment.trim().length() > MAX_COMMENT_LENGTH) {
-            return "Comment must be at most " + MAX_COMMENT_LENGTH + " characters.";
-        }
-        return null;
     }
 
     @FXML

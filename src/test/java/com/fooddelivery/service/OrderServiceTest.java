@@ -1,6 +1,7 @@
 package com.fooddelivery.service;
 
 import com.fooddelivery.exception.EmptyCartException;
+import com.fooddelivery.exception.InvalidInputException;
 import com.fooddelivery.exception.InvalidVoucherException;
 import com.fooddelivery.exception.ItemNotFoundException;
 import com.fooddelivery.model.order.Cart;
@@ -8,11 +9,14 @@ import com.fooddelivery.model.order.Order;
 import com.fooddelivery.model.payment.ExternalPaymentGateway;
 import com.fooddelivery.model.payment.Payment;
 import com.fooddelivery.model.payment.Review;
+import com.fooddelivery.model.payment.Voucher;
 import com.fooddelivery.model.restaurant.MenuItem;
 import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.Customer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -204,5 +208,158 @@ class OrderServiceTest {
         assertEquals(4.5f, restaurant.getRating(), 0.01f);
         assertEquals(2, dataStore.findReviewedOrdersByRestaurant("RES_1").size());
         assertTrue(dataStore.findReviewedOrdersByRestaurant("RES_2").isEmpty());
+    }
+
+    @Test
+    void testValidateVoucher_ValidExpiredAndUnknown_ShouldHandleAllCases() throws Exception {
+        Voucher voucher = orderService.validateVoucher("  welcome10 ");
+
+        assertEquals("WELCOME10", voucher.getCode());
+        assertEquals(10000, voucher.getDiscountAmount());
+        assertThrows(InvalidVoucherException.class, () -> orderService.validateVoucher("EXPIRED5"));
+        assertThrows(InvalidVoucherException.class, () -> orderService.validateVoucher("NO_SUCH_CODE"));
+        assertThrows(InvalidVoucherException.class, () -> orderService.validateVoucher("   "));
+    }
+
+    @Test
+    void testCalculateDiscountAndTotal_ShouldCapDiscountAtSubtotal() {
+        Voucher bigVoucher = new Voucher("BIG", 100000, LocalDate.now().plusDays(1));
+
+        assertEquals(0, OrderService.calculateDiscount(50000, null));
+        assertEquals(50000, OrderService.calculateDiscount(50000, bigVoucher));
+        assertEquals(0, OrderService.calculateFinalTotal(50000, bigVoucher));
+    }
+
+    @Test
+    void testResolveDeliveryAddress_BlankAddress_ShouldFallbackOrThrow() throws Exception {
+        assertEquals(customer.getDeliveryAddress(), orderService.resolveDeliveryAddress(customer, "   "));
+        assertEquals("99 Giai Phong", orderService.resolveDeliveryAddress(customer, " 99 Giai Phong "));
+
+        Customer noAddressCustomer = new Customer("no_addr", "h", "a@b.com", "0901234567", "  ");
+        assertThrows(InvalidInputException.class, () -> orderService.resolveDeliveryAddress(noAddressCustomer, " "));
+    }
+
+    @Test
+    void testCheckoutOrder_ValidCartWithVoucher_ShouldConfirmOrderAndClearCart() throws Exception {
+        Order order = orderService.checkoutOrder(
+                customer,
+                restaurant,
+                cart,
+                "99 Giai Phong, Ha Noi",
+                "WELCOME10",
+                new ExternalPaymentGateway("VNPay")
+        );
+
+        assertEquals(Order.STATUS_CONFIRMED, order.getStatus());
+        assertEquals(85000, order.getTotalAmount());
+        assertEquals(10000, order.getDiscount());
+        assertEquals("99 Giai Phong, Ha Noi", order.getDeliveryAddress());
+        assertEquals(Payment.STATUS_COMPLETED, order.getPayment().getStatus());
+        assertTrue(cart.isEmpty());
+        assertTrue(dataStore.getOrders().contains(order));
+    }
+
+    @Test
+    void testCheckoutOrder_EmptyCartExpiredVoucherOrUnavailableItem_ShouldThrowWithoutCreatingOrder() throws Exception {
+        assertThrows(EmptyCartException.class, () -> orderService.checkoutOrder(
+                customer, restaurant, new Cart(), "123 Street", null, new ExternalPaymentGateway()
+        ));
+        assertThrows(InvalidVoucherException.class, () -> orderService.checkoutOrder(
+                customer, restaurant, cart, "123 Street", "EXPIRED5", new ExternalPaymentGateway()
+        ));
+
+        restaurant.getMenu().findItem("ITEM_1").setAvailable(false);
+        assertThrows(ItemNotFoundException.class, () -> orderService.checkoutOrder(
+                customer, restaurant, cart, "123 Street", null, new ExternalPaymentGateway()
+        ));
+        assertFalse(cart.isEmpty());
+        assertTrue(dataStore.getOrders().isEmpty());
+    }
+
+    @Test
+    void testCheckoutOrders_MultipleStoresWithVoucher_ShouldSplitOrdersAndApplyVoucherToLargestOrder() throws Exception {
+        Restaurant bunRestaurant = dataStore.findRestaurantById("RES_2").orElseThrow();
+        cart.addItem(bunRestaurant.getMenu().findItem("ITEM_4"), 1);
+
+        Voucher welcome = orderService.validateVoucher("WELCOME10");
+        assertEquals(10000, orderService.calculateMultiStoreDiscount(cart, welcome));
+        assertEquals(135000, orderService.calculateMultiStoreFinalTotal(cart, welcome));
+
+        var orders = orderService.checkoutOrders(
+                customer,
+                cart,
+                "55 Le Thanh Nghi",
+                "WELCOME10",
+                new ExternalPaymentGateway("VNPay")
+        );
+
+        assertEquals(2, orders.size());
+        Order phoOrder = orders.get(0);
+        Order bunOrder = orders.get(1);
+        assertEquals("RES_1", phoOrder.getRestaurant().getRestaurantId());
+        assertEquals(85000, phoOrder.getTotalAmount());
+        assertEquals(10000, phoOrder.getDiscount());
+        assertEquals(Order.STATUS_CONFIRMED, phoOrder.getStatus());
+
+        assertEquals("RES_2", bunOrder.getRestaurant().getRestaurantId());
+        assertEquals(50000, bunOrder.getTotalAmount());
+        assertEquals(0, bunOrder.getDiscount());
+        assertEquals(Order.STATUS_CONFIRMED, bunOrder.getStatus());
+
+        assertTrue(cart.isEmpty());
+        assertEquals(2, dataStore.getOrders().size());
+    }
+
+    @Test
+    void testCheckoutOrders_UnavailableItemOrExpiredVoucherInSecondStore_ShouldNotCreateAnyOrder() throws Exception {
+        Restaurant bunRestaurant = dataStore.findRestaurantById("RES_2").orElseThrow();
+        MenuItem bunCha = bunRestaurant.getMenu().findItem("ITEM_4");
+        cart.addItem(bunCha, 1);
+
+        assertThrows(InvalidVoucherException.class, () -> orderService.checkoutOrders(
+                customer, cart, "55 Le Thanh Nghi", "EXPIRED5", new ExternalPaymentGateway()
+        ));
+
+        bunCha.setAvailable(false);
+        assertThrows(ItemNotFoundException.class, () -> orderService.checkoutOrders(
+                customer, cart, "55 Le Thanh Nghi", null, new ExternalPaymentGateway()
+        ));
+
+        assertFalse(cart.isEmpty());
+        assertTrue(dataStore.getOrders().isEmpty());
+    }
+
+    @Test
+    void testValidateReviewInput_BoundaryCases_ShouldValidateCorrectly() {
+        assertNotNull(OrderService.validateReviewInput(0, "Nice"));
+        assertNotNull(OrderService.validateReviewInput(6, ""));
+        assertNotNull(OrderService.validateReviewInput(5, "a".repeat(OrderService.MAX_REVIEW_COMMENT_LENGTH + 1)));
+        assertNull(OrderService.validateReviewInput(5, null));
+        assertNull(OrderService.validateReviewInput(1, "   "));
+    }
+
+    @Test
+    void testMatchesFilter_OrderStates_ShouldFilterAccurately() throws Exception {
+        Order order = orderService.placeOrder(customer, restaurant, cart, null);
+
+        assertTrue(OrderService.matchesFilter(order, OrderService.FILTER_NEW));
+        assertTrue(OrderService.matchesFilter(order, OrderService.FILTER_ACTIVE));
+        assertFalse(OrderService.matchesFilter(order, OrderService.FILTER_DONE));
+
+        order.updateStatus(Order.STATUS_PREPARING);
+        assertFalse(OrderService.matchesFilter(order, OrderService.FILTER_NEW));
+        assertTrue(OrderService.matchesFilter(order, OrderService.FILTER_PREPARING));
+
+        Order cancelled = orderService.placeOrder(customer, restaurant, singleItemCart(), null);
+        cancelled.updateStatus(Order.STATUS_CANCELLED);
+        assertFalse(OrderService.matchesFilter(cancelled, OrderService.FILTER_ACTIVE));
+        assertTrue(OrderService.matchesFilter(cancelled, OrderService.FILTER_DONE));
+        assertTrue(OrderService.matchesFilter(cancelled, OrderService.FILTER_ALL));
+    }
+
+    private Cart singleItemCart() throws Exception {
+        Cart c = new Cart();
+        c.addItem(restaurant.getMenu().findItem("ITEM_3"), 1);
+        return c;
     }
 }

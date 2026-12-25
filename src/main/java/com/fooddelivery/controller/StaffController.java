@@ -11,7 +11,6 @@ import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.RestaurantStaff;
 import com.fooddelivery.model.user.User;
 import com.fooddelivery.service.AppSession;
-import com.fooddelivery.service.DataStore;
 import com.fooddelivery.service.MenuService;
 import com.fooddelivery.service.OrderService;
 import com.fooddelivery.util.AlertHelper;
@@ -38,7 +37,6 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.VBox;
 
 import java.text.DecimalFormat;
-import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -46,11 +44,6 @@ import java.util.stream.Collectors;
  * Controller for StaffView.fxml: restaurant staff process incoming orders and manage their restaurant's menu.
  */
 public class StaffController {
-    static final String FILTER_ACTIVE = "In progress";
-    static final String FILTER_ALL = "All orders";
-    static final String FILTER_NEW = "New";
-    static final String FILTER_PREPARING = "Preparing";
-    static final String FILTER_DONE = "Completed / cancelled";
     static final String STATUS_AVAILABLE = "AVAILABLE";
     static final String STATUS_SOLD_OUT = "SOLD_OUT";
 
@@ -141,7 +134,7 @@ public class StaffController {
         mainTabPane.setManaged(assigned);
         restaurantChip.setVisible(assigned);
         if (!assigned) {
-            restaurantComboBox.getItems().setAll(DataStore.getInstance().getRestaurants());
+            restaurantComboBox.getItems().setAll(menuService.searchRestaurants(""));
             return;
         }
         restaurantChip.setText(restaurant.getName());
@@ -167,8 +160,14 @@ public class StaffController {
     // ------------------------------------------------------------------ orders tab
 
     private void setupOrdersTab() {
-        orderFilterComboBox.getItems().setAll(FILTER_ACTIVE, FILTER_NEW, FILTER_PREPARING, FILTER_DONE, FILTER_ALL);
-        orderFilterComboBox.setValue(FILTER_ACTIVE);
+        orderFilterComboBox.getItems().setAll(
+                OrderService.FILTER_ACTIVE,
+                OrderService.FILTER_NEW,
+                OrderService.FILTER_PREPARING,
+                OrderService.FILTER_DONE,
+                OrderService.FILTER_ALL
+        );
+        orderFilterComboBox.setValue(OrderService.FILTER_ACTIVE);
         orderFilterComboBox.valueProperty().addListener((obs, oldValue, newValue) -> refreshOrders());
 
         ordersTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
@@ -193,42 +192,16 @@ public class StaffController {
             return;
         }
         Order selected = ordersTable.getSelectionModel().getSelectedItem();
-        List<Order> all = DataStore.getInstance().findOrdersByRestaurant(restaurant);
-        String filter = orderFilterComboBox.getValue();
-        List<Order> visible = all.stream()
-                .filter(order -> matchesFilter(order, filter))
-                .sorted(Comparator.comparing(Order::getOrderDate).reversed())
-                .collect(Collectors.toList());
+        List<Order> visible = orderService.getRestaurantOrders(restaurant, orderFilterComboBox.getValue());
         orders.setAll(visible);
         ordersTable.refresh();
 
-        long newCount = all.stream().filter(StaffController::isNewOrder).count();
+        long newCount = orderService.countNewOrders(restaurant);
         orderCountLabel.setText(visible.size() + " shown • " + newCount + " new");
         if (selected != null && orders.contains(selected)) {
             ordersTable.getSelectionModel().select(selected);
         }
         showOrderDetails(ordersTable.getSelectionModel().getSelectedItem());
-    }
-
-    static boolean isNewOrder(Order order) {
-        return Order.STATUS_PENDING.equals(order.getStatus()) || Order.STATUS_CONFIRMED.equals(order.getStatus());
-    }
-
-    static boolean matchesFilter(Order order, String filter) {
-        if (filter == null || FILTER_ALL.equals(filter)) {
-            return true;
-        }
-        switch (filter) {
-            case FILTER_NEW:
-                return isNewOrder(order);
-            case FILTER_PREPARING:
-                return Order.STATUS_PREPARING.equals(order.getStatus());
-            case FILTER_DONE:
-                return !order.isActive();
-            case FILTER_ACTIVE:
-            default:
-                return order.isActive();
-        }
     }
 
     private void showOrderDetails(Order order) {
@@ -254,7 +227,7 @@ public class StaffController {
                 .collect(Collectors.toList()));
         detailTotalLabel.setText(FormatUtil.formatCurrency(order.getTotalAmount()));
 
-        boolean isNew = isNewOrder(order);
+        boolean isNew = OrderService.isNewOrder(order);
         setButtonShown(acceptOrderButton, isNew);
         setButtonShown(rejectOrderButton, isNew);
         setButtonShown(readyOrderButton, Order.STATUS_PREPARING.equals(order.getStatus()));
