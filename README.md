@@ -52,6 +52,18 @@ cd <repo-name>
 mvn clean javafx:run
 ```
 
+## Tài khoản mẫu
+Ở lần chạy đầu tiên, ứng dụng tạo sẵn 4 tài khoản (mật khẩu đều là `123456`):
+
+| Vai trò | Username |
+|:--|:--|
+| Customer | `customer` |
+| Restaurant Staff (nhà hàng `RES_1`) | `staff` |
+| Driver | `driver` |
+| Admin | `admin` |
+
+Voucher mẫu: `WELCOME10`, `FREESHIP` (còn hạn) và `EXPIRED5` (đã hết hạn).
+
 ## Chạy Unit Test
 ```bash
 mvn test
