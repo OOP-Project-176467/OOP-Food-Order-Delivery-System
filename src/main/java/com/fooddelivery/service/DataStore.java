@@ -97,6 +97,9 @@ public class DataStore {
         if (!PasswordUtil.verify(password, user.getPasswordHash())) {
             throw new AuthenticationException();
         }
+        if (user.isLocked()) {
+            throw new AuthenticationException("This account has been locked. Please contact the administrator.");
+        }
         return user;
     }
 
@@ -150,6 +153,20 @@ public class DataStore {
         Restaurant restaurant = findRestaurantById(restaurantId)
                 .orElseThrow(() -> new ItemNotFoundException("Restaurant " + restaurantId + " not found"));
         restaurant.getMenu().removeItem(itemId);
+        this.repository.deleteMenuItem(itemId);
+    }
+
+    public void persistMenuItem(Restaurant restaurant, MenuItem item) {
+        if (restaurant == null || item == null) {
+            throw new IllegalArgumentException("Restaurant and MenuItem must not be null");
+        }
+        this.repository.saveMenuItem(restaurant.getRestaurantId(), item);
+    }
+
+    public void persistMenuItemDeletion(String itemId) {
+        if (itemId == null) {
+            throw new IllegalArgumentException("Item ID must not be null");
+        }
         this.repository.deleteMenuItem(itemId);
     }
 
@@ -219,11 +236,120 @@ public class DataStore {
                 .collect(Collectors.toList());
     }
 
+    public List<Order> findOrdersByRestaurant(Restaurant restaurant) {
+        return this.orders.stream()
+                .filter(order -> order.getRestaurant() == restaurant)
+                .collect(Collectors.toList());
+    }
+
+    public List<Order> findReviewedOrdersByRestaurant(String restaurantId) {
+        if (restaurantId == null || restaurantId.isBlank()) {
+            return List.of();
+        }
+        return this.orders.stream()
+                .filter(order -> order.getRestaurant() != null
+                        && restaurantId.equals(order.getRestaurant().getRestaurantId())
+                        && order.getReview() != null)
+                .sorted((a, b) -> b.getReview().getCreatedAt().compareTo(a.getReview().getCreatedAt()))
+                .collect(Collectors.toList());
+    }
+
+    public List<Order> findOrdersByDriver(Driver driver) {
+        return this.orders.stream()
+                .filter(order -> order.getDriver() == driver)
+                .collect(Collectors.toList());
+    }
+
+    public List<Order> findOrdersWaitingForDriver() {
+        return this.orders.stream()
+                .filter(order -> Order.STATUS_READY.equals(order.getStatus()) && order.getDriver() == null)
+                .collect(Collectors.toList());
+    }
+
+    public boolean hasActiveOrders(User user) {
+        return this.orders.stream()
+                .filter(Order::isActive)
+                .anyMatch(order -> order.getCustomer() == user || order.getDriver() == user);
+    }
+
+    public boolean hasActiveOrders(Restaurant restaurant) {
+        return this.orders.stream()
+                .filter(Order::isActive)
+                .anyMatch(order -> order.getRestaurant() == restaurant);
+    }
+
+    public void removeUser(User user) {
+        if (user == null || !this.users.contains(user)) {
+            return;
+        }
+        this.repository.deleteUser(user);
+        this.users.remove(user);
+        this.orders.removeIf(order -> order.getCustomer() == user);
+        this.orders.stream()
+                .filter(order -> order.getDriver() == user)
+                .forEach(order -> order.setDriver(null));
+    }
+
+    public void addRestaurant(Restaurant restaurant) {
+        if (restaurant == null) {
+            throw new IllegalArgumentException("Restaurant must not be null");
+        }
+        if (findRestaurantById(restaurant.getRestaurantId()).isPresent()) {
+            throw new IllegalArgumentException("Restaurant " + restaurant.getRestaurantId() + " already exists");
+        }
+        this.repository.saveRestaurant(restaurant);
+        this.restaurants.add(restaurant);
+    }
+
+    public void removeRestaurant(Restaurant restaurant) {
+        if (restaurant == null || !this.restaurants.contains(restaurant)) {
+            return;
+        }
+        this.repository.deleteRestaurant(restaurant.getRestaurantId());
+        this.orders.removeIf(order -> order.getRestaurant() == restaurant);
+        if (this.restaurants.remove(restaurant)) {
+            this.users.stream()
+                    .filter(user -> user instanceof RestaurantStaff)
+                    .map(user -> (RestaurantStaff) user)
+                    .filter(staff -> restaurant.getRestaurantId().equals(staff.getRestaurantId()))
+                    .forEach(staff -> staff.setRestaurantId(null));
+        }
+    }
+
+    public String nextRestaurantId() {
+        int max = this.restaurants.stream()
+                .mapToInt(restaurant -> numericSuffix(restaurant.getRestaurantId()))
+                .max()
+                .orElse(0);
+        return "RES_" + (max + 1);
+    }
+
+    public String nextMenuItemId() {
+        int max = this.restaurants.stream()
+                .flatMap(restaurant -> restaurant.getMenu().getItems().stream())
+                .mapToInt(item -> numericSuffix(item.getItemId()))
+                .max()
+                .orElse(0);
+        return "ITEM_" + (max + 1);
+    }
+
+    private static int numericSuffix(String id) {
+        if (id == null) {
+            return 0;
+        }
+        int separator = id.lastIndexOf('_');
+        try {
+            return Integer.parseInt(id.substring(separator + 1));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
     private void seedMockData() {
         String hash = PasswordUtil.hash(DEFAULT_PASSWORD);
         List<User> seedUsers = List.of(
                 new Customer("customer", hash, "customer@fooddelivery.com", "0901000001", "1 Dai Co Viet, Ha Noi"),
-                new RestaurantStaff("staff", hash, "staff@fooddelivery.com", "0901000002", "Manager"),
+                new RestaurantStaff("staff", hash, "staff@fooddelivery.com", "0901000002", "Manager", "RES_1"),
                 new Driver("driver", hash, "driver@fooddelivery.com", "0901000003", "29A-12345"),
                 new Admin("admin", hash, "admin@fooddelivery.com", "0901000004", 1)
         );

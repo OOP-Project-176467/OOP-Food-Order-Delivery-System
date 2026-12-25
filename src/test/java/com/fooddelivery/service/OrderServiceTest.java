@@ -38,6 +38,7 @@ class OrderServiceTest {
         Order order = orderService.placeOrder(customer, restaurant, cart, null);
         orderService.payOrder(order, new ExternalPaymentGateway());
         orderService.updateOrderStatus(order, Order.STATUS_PREPARING);
+        orderService.updateOrderStatus(order, Order.STATUS_READY);
         orderService.updateOrderStatus(order, Order.STATUS_DELIVERING);
         orderService.updateOrderStatus(order, Order.STATUS_DELIVERED);
         return order;
@@ -178,5 +179,30 @@ class OrderServiceTest {
         orderService.submitReview(order, 4, "Good");
 
         assertThrows(IllegalStateException.class, () -> orderService.submitReview(order, 5, "Again"));
+    }
+
+    @Test
+    void testSubmitReview_MultipleReviews_ShouldUpdateRestaurantAverageRatingAndOrderNewestFirst() throws Exception {
+        Order firstOrder = deliveredOrder();
+        orderService.submitReview(firstOrder, 5, "Excellent pho");
+
+        Cart secondCart = new Cart();
+        secondCart.addItem(restaurant.getMenu().findItem("ITEM_2"), 1);
+        Order secondOrder = orderService.placeOrder(customer, restaurant, secondCart, null);
+        orderService.payOrder(secondOrder, new ExternalPaymentGateway());
+        orderService.updateOrderStatus(secondOrder, Order.STATUS_PREPARING);
+        orderService.updateOrderStatus(secondOrder, Order.STATUS_READY);
+        orderService.updateOrderStatus(secondOrder, Order.STATUS_DELIVERING);
+        orderService.updateOrderStatus(secondOrder, Order.STATUS_DELIVERED);
+        orderService.submitReview(secondOrder, 4, "Very good");
+
+        // Unreviewed order at the same restaurant should not be included.
+        Cart thirdCart = new Cart();
+        thirdCart.addItem(restaurant.getMenu().findItem("ITEM_3"), 1);
+        orderService.placeOrder(customer, restaurant, thirdCart, null);
+
+        assertEquals(4.5f, restaurant.getRating(), 0.01f);
+        assertEquals(2, dataStore.findReviewedOrdersByRestaurant("RES_1").size());
+        assertTrue(dataStore.findReviewedOrdersByRestaurant("RES_2").isEmpty());
     }
 }

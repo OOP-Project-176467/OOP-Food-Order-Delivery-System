@@ -54,8 +54,8 @@ public class SqliteRepository {
 
     public List<User> loadUsers() {
         String sql = "SELECT user_id, user_type, username, password_hash, email, phone, "
-                + "delivery_address, staff_id, staff_role, vehicle_number, driver_available, admin_level "
-                + "FROM users ORDER BY rowid";
+                + "delivery_address, staff_id, staff_role, vehicle_number, driver_available, admin_level, "
+                + "restaurant_id, locked FROM users ORDER BY rowid";
         return this.databaseManager.query(conn -> {
             List<User> result = new ArrayList<>();
             try (PreparedStatement ps = conn.prepareStatement(sql);
@@ -70,8 +70,8 @@ public class SqliteRepository {
 
     public void insertUser(User user) {
         String sql = "INSERT INTO users (user_id, user_type, username, password_hash, email, phone, "
-                + "delivery_address, staff_id, staff_role, vehicle_number, driver_available, admin_level) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                + "delivery_address, staff_id, staff_role, vehicle_number, driver_available, admin_level, "
+                + "restaurant_id, locked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         this.databaseManager.execute(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 bindUserInsert(ps, user);
@@ -83,7 +83,7 @@ public class SqliteRepository {
     public void updateUser(User user) {
         String sql = "UPDATE users SET user_type = ?, username = ?, password_hash = ?, email = ?, phone = ?, "
                 + "delivery_address = ?, staff_id = ?, staff_role = ?, vehicle_number = ?, "
-                + "driver_available = ?, admin_level = ? WHERE user_id = ?";
+                + "driver_available = ?, admin_level = ?, restaurant_id = ?, locked = ? WHERE user_id = ?";
         this.databaseManager.execute(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setString(1, resolveUserType(user));
@@ -92,9 +92,17 @@ public class SqliteRepository {
                 ps.setString(4, user.getEmail());
                 ps.setString(5, user.getPhone());
                 bindRoleSpecificColumns(ps, user, 6);
-                ps.setString(12, user.getUserId());
+                ps.setString(14, user.getUserId());
                 ps.executeUpdate();
             }
+        });
+    }
+
+    public void deleteUser(User user) {
+        this.databaseManager.inTransaction(conn -> {
+            executeUpdate(conn, "UPDATE orders SET driver_id = NULL WHERE driver_id = ?", user.getUserId());
+            executeUpdate(conn, "DELETE FROM orders WHERE customer_id = ?", user.getUserId());
+            executeUpdate(conn, "DELETE FROM users WHERE user_id = ?", user.getUserId());
         });
     }
 
@@ -162,6 +170,14 @@ public class SqliteRepository {
         });
     }
 
+    public void deleteRestaurant(String restaurantId) {
+        this.databaseManager.inTransaction(conn -> {
+            executeUpdate(conn, "UPDATE users SET restaurant_id = NULL WHERE restaurant_id = ?", restaurantId);
+            executeUpdate(conn, "DELETE FROM orders WHERE restaurant_id = ?", restaurantId);
+            executeUpdate(conn, "DELETE FROM restaurants WHERE restaurant_id = ?", restaurantId);
+        });
+    }
+
     public void saveMenuItem(String restaurantId, MenuItem item) {
         this.databaseManager.execute(conn -> upsertMenuItem(conn, restaurantId, item));
     }
@@ -220,9 +236,12 @@ public class SqliteRepository {
 
     public List<Order> loadOrders(List<User> users, List<Restaurant> restaurants, List<Voucher> vouchers) {
         Map<String, Customer> customersById = new HashMap<>();
+        Map<String, Driver> driversById = new HashMap<>();
         for (User user : users) {
             if (user instanceof Customer customer) {
                 customersById.put(customer.getUserId(), customer);
+            } else if (user instanceof Driver driver) {
+                driversById.put(driver.getUserId(), driver);
             }
         }
         Map<String, Restaurant> restaurantsById = new HashMap<>();
@@ -240,7 +259,7 @@ public class SqliteRepository {
             Map<String, Review> reviewsByOrderId = loadReviews(conn);
 
             String sql = "SELECT order_id, order_date, customer_id, restaurant_id, "
-                    + "delivery_address, status, voucher_code FROM orders ORDER BY rowid";
+                    + "delivery_address, status, voucher_code, driver_id FROM orders ORDER BY rowid";
             List<Order> orders = new ArrayList<>();
             try (PreparedStatement ps = conn.prepareStatement(sql);
                  ResultSet rs = ps.executeQuery()) {
@@ -254,7 +273,7 @@ public class SqliteRepository {
                     }
                     String voucherCode = rs.getString("voucher_code");
                     Voucher voucher = voucherCode == null ? null : vouchersByCode.get(voucherCode.toUpperCase());
-                    orders.add(Order.reconstitute(
+                    Order order = Order.reconstitute(
                             orderId,
                             LocalDateTime.parse(rs.getString("order_date")),
                             customer,
@@ -265,7 +284,9 @@ public class SqliteRepository {
                             voucher,
                             paymentsByOrderId.get(orderId),
                             reviewsByOrderId.get(orderId)
-                    ));
+                    );
+                    order.setDriver(driversById.get(rs.getString("driver_id")));
+                    orders.add(order);
                 }
             }
             return orders;
@@ -274,7 +295,7 @@ public class SqliteRepository {
 
     public void insertOrder(Order order) {
         String orderSql = "INSERT INTO orders (order_id, order_date, customer_id, restaurant_id, "
-                + "delivery_address, status, voucher_code) VALUES (?, ?, ?, ?, ?, ?, ?)";
+                + "delivery_address, status, voucher_code, driver_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
         String itemSql = "INSERT INTO order_items (order_id, item_id, item_name, quantity, unit_price) "
                 + "VALUES (?, ?, ?, ?, ?)";
 
@@ -291,6 +312,7 @@ public class SqliteRepository {
                 } else {
                     ps.setNull(7, Types.VARCHAR);
                 }
+                setNullableString(ps, 8, order.getDriver() == null ? null : order.getDriver().getUserId());
                 ps.executeUpdate();
             }
 
@@ -316,7 +338,8 @@ public class SqliteRepository {
     }
 
     public void updateOrder(Order order) {
-        String orderSql = "UPDATE orders SET delivery_address = ?, status = ?, voucher_code = ? WHERE order_id = ?";
+        String orderSql = "UPDATE orders SET delivery_address = ?, status = ?, voucher_code = ?, driver_id = ? "
+                + "WHERE order_id = ?";
         this.databaseManager.inTransaction(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(orderSql)) {
                 ps.setString(1, order.getDeliveryAddress());
@@ -326,7 +349,8 @@ public class SqliteRepository {
                 } else {
                     ps.setNull(3, Types.VARCHAR);
                 }
-                ps.setString(4, order.getOrderId());
+                setNullableString(ps, 4, order.getDriver() == null ? null : order.getDriver().getUserId());
+                ps.setString(5, order.getOrderId());
                 ps.executeUpdate();
             }
 
@@ -337,6 +361,21 @@ public class SqliteRepository {
                 upsertReview(conn, order.getOrderId(), order.getReview());
             }
         });
+    }
+
+    private void executeUpdate(Connection conn, String sql, String param) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, param);
+            ps.executeUpdate();
+        }
+    }
+
+    private void setNullableString(PreparedStatement ps, int index, String value) throws SQLException {
+        if (value == null) {
+            ps.setNull(index, Types.VARCHAR);
+        } else {
+            ps.setString(index, value);
+        }
     }
 
     private int countRows(Connection conn, String tableName) throws SQLException {
@@ -486,12 +525,15 @@ public class SqliteRepository {
         ps.setNull(startIndex + 3, Types.VARCHAR);
         ps.setInt(startIndex + 4, 0);
         ps.setInt(startIndex + 5, 0);
+        ps.setNull(startIndex + 6, Types.VARCHAR);
+        ps.setInt(startIndex + 7, user.isLocked() ? 1 : 0);
 
         if (user instanceof Customer customer) {
             ps.setString(startIndex, customer.getDeliveryAddress());
         } else if (user instanceof RestaurantStaff staff) {
             ps.setString(startIndex + 1, staff.getStaffId());
             ps.setString(startIndex + 2, staff.getStaffRole());
+            setNullableString(ps, startIndex + 6, staff.hasRestaurant() ? staff.getRestaurantId() : null);
         } else if (user instanceof Driver driver) {
             ps.setString(startIndex + 3, driver.getVehicleNumer());
             ps.setInt(startIndex + 4, driver.getAvailable() ? 1 : 0);
@@ -517,6 +559,15 @@ public class SqliteRepository {
     }
 
     private User mapUser(ResultSet rs) throws SQLException {
+        User user = mapUserByType(rs);
+        user.setLocked(rs.getInt("locked") != 0);
+        if (user instanceof RestaurantStaff staff) {
+            staff.setRestaurantId(rs.getString("restaurant_id"));
+        }
+        return user;
+    }
+
+    private User mapUserByType(ResultSet rs) throws SQLException {
         String userId = rs.getString("user_id");
         String userType = rs.getString("user_type");
         String username = rs.getString("username");

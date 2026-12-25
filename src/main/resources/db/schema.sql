@@ -12,7 +12,9 @@ CREATE TABLE IF NOT EXISTS users (
     staff_role TEXT,
     vehicle_number TEXT,
     driver_available INTEGER NOT NULL DEFAULT 0,
-    admin_level INTEGER NOT NULL DEFAULT 0
+    admin_level INTEGER NOT NULL DEFAULT 0,
+    restaurant_id TEXT,
+    locked INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS restaurants (
@@ -46,7 +48,9 @@ CREATE TABLE IF NOT EXISTS orders (
     delivery_address TEXT NOT NULL,
     status TEXT NOT NULL,
     voucher_code TEXT,
+    driver_id TEXT,
     FOREIGN KEY (customer_id) REFERENCES users(user_id),
+    FOREIGN KEY (driver_id) REFERENCES users(user_id),
     FOREIGN KEY (restaurant_id) REFERENCES restaurants(restaurant_id),
     FOREIGN KEY (voucher_code) REFERENCES vouchers(code)
 );

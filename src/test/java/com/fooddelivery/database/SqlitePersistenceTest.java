@@ -97,6 +97,7 @@ class SqlitePersistenceTest {
         firstService.applyVoucher(created, "WELCOME10");
         firstService.payOrder(created, new ExternalPaymentGateway("VNPay"));
         firstService.updateOrderStatus(created, Order.STATUS_PREPARING);
+        firstService.updateOrderStatus(created, Order.STATUS_READY);
         firstService.updateOrderStatus(created, Order.STATUS_DELIVERING);
         firstService.updateOrderStatus(created, Order.STATUS_DELIVERED);
         Review review = firstService.submitReview(created, 5, "Fast delivery and hot broth");

@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Properties;
@@ -94,7 +95,25 @@ public class DatabaseManager implements AutoCloseable {
                     }
                 }
             }
+            ensureColumn(conn, "users", "restaurant_id", "TEXT");
+            ensureColumn(conn, "users", "locked", "INTEGER NOT NULL DEFAULT 0");
+            ensureColumn(conn, "orders", "driver_id", "TEXT REFERENCES users(user_id)");
         });
+    }
+
+    private static void ensureColumn(Connection conn, String table, String column, String definition)
+            throws SQLException {
+        try (Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery("PRAGMA table_info(" + table + ")")) {
+            while (rs.next()) {
+                if (column.equalsIgnoreCase(rs.getString("name"))) {
+                    return;
+                }
+            }
+        }
+        try (Statement stmt = conn.createStatement()) {
+            stmt.execute("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition);
+        }
     }
 
     public void execute(SqlConsumer<Connection> action) {

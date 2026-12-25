@@ -6,6 +6,7 @@ import com.fooddelivery.model.payment.Review;
 import com.fooddelivery.model.payment.Voucher;
 import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.Customer;
+import com.fooddelivery.model.user.Driver;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -16,6 +17,7 @@ public class Order {
     public static final String STATUS_PENDING = "PENDING";
     public static final String STATUS_CONFIRMED = "CONFIRMED";
     public static final String STATUS_PREPARING = "PREPARING";
+    public static final String STATUS_READY = "READY";
     public static final String STATUS_DELIVERING = "DELIVERING";
     public static final String STATUS_DELIVERED = "DELIVERED";
     public static final String STATUS_CANCELLED = "CANCELLED";
@@ -32,6 +34,7 @@ public class Order {
     private Voucher voucher;
     private Payment payment;
     private Review review;
+    private Driver driver;
 
     public Order(Customer customer, Restaurant restaurant, String deliveryAddress, List<OrderItem> items) {
         if (customer == null || restaurant == null) {
@@ -123,10 +126,14 @@ public class Order {
         }
         switch (this.status) {
             case STATUS_PENDING:
-                return STATUS_CONFIRMED.equals(newStatus) || STATUS_CANCELLED.equals(newStatus);
+                return STATUS_CONFIRMED.equals(newStatus)
+                        || STATUS_PREPARING.equals(newStatus)
+                        || STATUS_CANCELLED.equals(newStatus);
             case STATUS_CONFIRMED:
                 return STATUS_PREPARING.equals(newStatus) || STATUS_CANCELLED.equals(newStatus);
             case STATUS_PREPARING:
+                return STATUS_READY.equals(newStatus);
+            case STATUS_READY:
                 return STATUS_DELIVERING.equals(newStatus);
             case STATUS_DELIVERING:
                 return STATUS_DELIVERED.equals(newStatus);
@@ -158,6 +165,13 @@ public class Order {
 
     public Payment getPayment() { return this.payment; }
     public void setPayment(Payment payment) { this.payment = payment; }
+
+    public boolean isActive() {
+        return !STATUS_DELIVERED.equals(this.status) && !STATUS_CANCELLED.equals(this.status);
+    }
+
+    public Driver getDriver() { return this.driver; }
+    public void setDriver(Driver driver) { this.driver = driver; }
 
     public Review getReview() { return this.review; }
     public void setReview(Review review) { this.review = review; }

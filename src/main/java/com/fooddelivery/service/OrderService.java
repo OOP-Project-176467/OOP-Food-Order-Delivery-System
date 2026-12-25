@@ -1,6 +1,7 @@
 package com.fooddelivery.service;
 
 import com.fooddelivery.exception.EmptyCartException;
+import com.fooddelivery.exception.InvalidOperationException;
 import com.fooddelivery.exception.InvalidVoucherException;
 import com.fooddelivery.exception.ItemNotFoundException;
 import com.fooddelivery.model.order.Cart;
@@ -14,6 +15,7 @@ import com.fooddelivery.model.payment.Voucher;
 import com.fooddelivery.model.restaurant.MenuItem;
 import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.Customer;
+import com.fooddelivery.model.user.Driver;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -99,8 +101,122 @@ public class OrderService {
         }
         Review review = new Review(rating, comment);
         order.setReview(review);
+
+        List<Order> reviewedOrders = this.dataStore.findReviewedOrdersByRestaurant(
+                order.getRestaurant().getRestaurantId()
+        );
+        if (!reviewedOrders.isEmpty()) {
+            double avg = reviewedOrders.stream()
+                    .mapToInt(o -> o.getReview().getRating())
+                    .average()
+                    .orElse(order.getRestaurant().getRating());
+            float rounded = Math.round(avg * 10f) / 10f;
+            order.getRestaurant().setRating(rounded);
+            this.dataStore.saveRestaurant(order.getRestaurant());
+        }
         this.dataStore.updateOrder(order);
         return review;
+    }
+
+    // ---------------------------------------------------------------- Restaurant staff workflow
+
+    /** Restaurant accepts a new order and starts cooking (PENDING/CONFIRMED -> PREPARING). */
+    public void acceptOrder(Order order) throws InvalidOperationException {
+        requireOrder(order);
+        if (!Order.STATUS_PENDING.equals(order.getStatus()) && !Order.STATUS_CONFIRMED.equals(order.getStatus())) {
+            throw new InvalidOperationException("Only new orders can be accepted (current status: "
+                    + order.getStatus() + ")");
+        }
+        order.updateStatus(Order.STATUS_PREPARING);
+        this.dataStore.updateOrder(order);
+    }
+
+    /** Food is cooked and waits for a driver (PREPARING -> READY). */
+    public void markOrderReady(Order order) throws InvalidOperationException {
+        requireOrder(order);
+        if (!Order.STATUS_PREPARING.equals(order.getStatus())) {
+            throw new InvalidOperationException("Only orders being prepared can be marked as ready (current status: "
+                    + order.getStatus() + ")");
+        }
+        order.updateStatus(Order.STATUS_READY);
+        this.dataStore.updateOrder(order);
+    }
+
+    /** Restaurant rejects an order that has not been started yet (PENDING/CONFIRMED -> CANCELLED). */
+    public void rejectOrder(Order order) throws InvalidOperationException {
+        requireOrder(order);
+        if (!Order.STATUS_PENDING.equals(order.getStatus()) && !Order.STATUS_CONFIRMED.equals(order.getStatus())) {
+            throw new InvalidOperationException("Only new orders can be rejected (current status: "
+                    + order.getStatus() + ")");
+        }
+        order.updateStatus(Order.STATUS_CANCELLED);
+        this.dataStore.updateOrder(order);
+    }
+
+    // ---------------------------------------------------------------- Driver workflow
+
+    public void setDriverAvailability(Driver driver, boolean available) throws InvalidOperationException {
+        requireDriver(driver);
+        if (available && getCurrentDelivery(driver) != null) {
+            throw new InvalidOperationException("Finish your current delivery before taking new orders");
+        }
+        driver.setAvailable(available);
+        this.dataStore.updateUser(driver);
+    }
+
+    public Order getCurrentDelivery(Driver driver) {
+        requireDriver(driver);
+        return this.dataStore.findOrdersByDriver(driver).stream()
+                .filter(order -> Order.STATUS_DELIVERING.equals(order.getStatus()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    /** Driver picks up a ready order (READY -> DELIVERING). The driver is busy until the delivery is completed. */
+    public void deliverOrder(Driver driver, Order order) throws InvalidOperationException {
+        requireDriver(driver);
+        requireOrder(order);
+        if (!driver.getAvailable()) {
+            throw new InvalidOperationException("Turn on \"Available\" before accepting an order");
+        }
+        if (getCurrentDelivery(driver) != null) {
+            throw new InvalidOperationException("You are already delivering another order");
+        }
+        if (!Order.STATUS_READY.equals(order.getStatus())) {
+            throw new InvalidOperationException("Order " + order.getOrderId() + " is not ready for pickup (current status: "
+                    + order.getStatus() + ")");
+        }
+        if (order.getDriver() != null) {
+            throw new InvalidOperationException("Order " + order.getOrderId() + " has already been taken by another driver");
+        }
+        order.setDriver(driver);
+        order.updateStatus(Order.STATUS_DELIVERING);
+        driver.setAvailable(false);
+        this.dataStore.updateOrder(order);
+        this.dataStore.updateUser(driver);
+    }
+
+    /** Driver hands the food to the customer (DELIVERING -> DELIVERED). */
+    public void completeDelivery(Driver driver, Order order) throws InvalidOperationException {
+        requireDriver(driver);
+        requireOrder(order);
+        if (order.getDriver() != driver) {
+            throw new InvalidOperationException("Order " + order.getOrderId() + " is not assigned to you");
+        }
+        if (!Order.STATUS_DELIVERING.equals(order.getStatus())) {
+            throw new InvalidOperationException("Order " + order.getOrderId() + " is not being delivered (current status: "
+                    + order.getStatus() + ")");
+        }
+        order.updateStatus(Order.STATUS_DELIVERED);
+        driver.setAvailable(true);
+        this.dataStore.updateOrder(order);
+        this.dataStore.updateUser(driver);
+    }
+
+    private void requireDriver(Driver driver) {
+        if (driver == null) {
+            throw new IllegalArgumentException("Driver must not be null");
+        }
     }
 
     private void requireOrder(Order order) {

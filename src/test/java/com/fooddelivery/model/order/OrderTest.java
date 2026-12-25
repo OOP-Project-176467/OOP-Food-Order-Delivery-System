@@ -74,6 +74,7 @@ class OrderTest {
     void testUpdateStatus_FullFlow_ShouldReachDelivered() {
         order.updateStatus(Order.STATUS_CONFIRMED);
         order.updateStatus(Order.STATUS_PREPARING);
+        order.updateStatus(Order.STATUS_READY);
         order.updateStatus(Order.STATUS_DELIVERING);
         order.updateStatus(Order.STATUS_DELIVERED);
 
@@ -90,8 +91,35 @@ class OrderTest {
     void testUpdateStatus_CancelAfterDelivering_ShouldThrowException() {
         order.updateStatus(Order.STATUS_CONFIRMED);
         order.updateStatus(Order.STATUS_PREPARING);
+        order.updateStatus(Order.STATUS_READY);
         order.updateStatus(Order.STATUS_DELIVERING);
 
         assertThrows(IllegalStateException.class, () -> order.updateStatus(Order.STATUS_CANCELLED));
+    }
+
+    @Test
+    void testUpdateStatus_PendingToPreparing_ShouldBeAllowedForCashOrders() {
+        order.updateStatus(Order.STATUS_PREPARING);
+
+        assertEquals(Order.STATUS_PREPARING, order.getStatus());
+    }
+
+    @Test
+    void testUpdateStatus_PreparingToDelivering_ShouldThrowBecauseNotReady() {
+        order.updateStatus(Order.STATUS_PREPARING);
+
+        assertThrows(IllegalStateException.class, () -> order.updateStatus(Order.STATUS_DELIVERING));
+        assertEquals(Order.STATUS_PREPARING, order.getStatus());
+    }
+
+    @Test
+    void testIsActive_DeliveredOrder_ShouldBeFalse() {
+        assertTrue(order.isActive());
+        order.updateStatus(Order.STATUS_PREPARING);
+        order.updateStatus(Order.STATUS_READY);
+        order.updateStatus(Order.STATUS_DELIVERING);
+        order.updateStatus(Order.STATUS_DELIVERED);
+
+        assertFalse(order.isActive());
     }
 }
