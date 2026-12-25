@@ -20,9 +20,7 @@
             xmlns:fx="http://javafx.com/fxml"
             fx:id="rootPane"
             fx:controller="com.fooddelivery.controller.DriverController"
-            styleClass="app-root"
-            prefWidth="960.0"
-            prefHeight="660.0">
+            styleClass="app-root">
 
     <!-- Top Navigation Bar -->
     <top>

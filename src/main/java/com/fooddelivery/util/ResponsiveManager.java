@@ -143,16 +143,25 @@ public final class ResponsiveManager {
             }
         });
 
+        Breakpoint[] lastBreakpoint = new Breakpoint[1];
+        double[] lastBrandWidth = new double[]{-1.0};
+
         ChangeListener<Number> widthListener = (obs, oldVal, newVal) -> {
             double width = newVal == null ? 0.0 : newVal.doubleValue();
-            applyResponsiveState(root, width, responsiveSplits, compactHiddenNodes, brandPanels);
+            applyResponsiveState(
+                    root, width, responsiveSplits, compactHiddenNodes, brandPanels, lastBreakpoint, lastBrandWidth
+            );
         };
 
         scene.getProperties().put(LISTENER_KEY, widthListener);
         scene.widthProperty().addListener(widthListener);
 
-        double initialWidth = scene.getWidth() > 0 ? scene.getWidth() : root.prefWidth(-1);
-        applyResponsiveState(root, initialWidth, responsiveSplits, compactHiddenNodes, brandPanels);
+        double initialWidth = scene.getWidth() > 0
+                ? scene.getWidth()
+                : (root.prefWidth(-1) > 0 ? root.prefWidth(-1) : 1024.0);
+        applyResponsiveState(
+                root, initialWidth, responsiveSplits, compactHiddenNodes, brandPanels, lastBreakpoint, lastBrandWidth
+        );
     }
 
     private static void applyResponsiveState(
@@ -160,34 +169,42 @@ public final class ResponsiveManager {
             double width,
             List<SplitPane> responsiveSplits,
             List<Node> compactHiddenNodes,
-            List<Region> brandPanels
+            List<Region> brandPanels,
+            Breakpoint[] lastBreakpoint,
+            double[] lastBrandWidth
     ) {
         Breakpoint breakpoint = Breakpoint.fromWidth(width);
         boolean isCompact = breakpoint == Breakpoint.COMPACT;
 
-        root.getStyleClass().removeAll(CLASS_COMPACT, CLASS_MEDIUM, CLASS_WIDE);
-        root.getStyleClass().add(breakpoint.getStyleClass());
+        if (lastBreakpoint[0] != breakpoint) {
+            lastBreakpoint[0] = breakpoint;
+            root.getStyleClass().removeAll(CLASS_COMPACT, CLASS_MEDIUM, CLASS_WIDE);
+            root.getStyleClass().add(breakpoint.getStyleClass());
 
-        for (Node node : compactHiddenNodes) {
-            node.setVisible(!isCompact);
-            node.setManaged(!isCompact);
-        }
+            for (Node node : compactHiddenNodes) {
+                node.setVisible(!isCompact);
+                node.setManaged(!isCompact);
+            }
 
-        if (!isCompact) {
-            double brandWidth = computeBrandPanelWidth(width);
-            for (Region panel : brandPanels) {
-                panel.setPrefWidth(brandWidth);
+            Orientation targetOrientation = isCompact ? Orientation.VERTICAL : Orientation.HORIZONTAL;
+            for (SplitPane splitPane : responsiveSplits) {
+                if (splitPane.getOrientation() != targetOrientation) {
+                    splitPane.setOrientation(targetOrientation);
+                    double divider = isCompact
+                            ? DEFAULT_VERTICAL_DIVIDER
+                            : parseDividerPosition(splitPane.getUserData(), DEFAULT_HORIZONTAL_DIVIDER);
+                    splitPane.setDividerPositions(divider);
+                }
             }
         }
 
-        Orientation targetOrientation = isCompact ? Orientation.VERTICAL : Orientation.HORIZONTAL;
-        for (SplitPane splitPane : responsiveSplits) {
-            if (splitPane.getOrientation() != targetOrientation) {
-                splitPane.setOrientation(targetOrientation);
-                double divider = isCompact
-                        ? DEFAULT_VERTICAL_DIVIDER
-                        : parseDividerPosition(splitPane.getUserData(), DEFAULT_HORIZONTAL_DIVIDER);
-                splitPane.setDividerPositions(divider);
+        if (!isCompact && !brandPanels.isEmpty()) {
+            double brandWidth = Math.round(computeBrandPanelWidth(width));
+            if (Math.abs(brandWidth - lastBrandWidth[0]) >= 1.0) {
+                lastBrandWidth[0] = brandWidth;
+                for (Region panel : brandPanels) {
+                    panel.setPrefWidth(brandWidth);
+                }
             }
         }
     }

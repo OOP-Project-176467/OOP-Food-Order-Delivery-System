@@ -18,9 +18,7 @@
 <HBox xmlns="http://javafx.com/javafx"
       xmlns:fx="http://javafx.com/fxml"
       fx:controller="com.fooddelivery.controller.AuthController"
-      styleClass="auth-root"
-      prefWidth="960.0"
-      prefHeight="660.0">
+      styleClass="auth-root">
 
     <!-- Left Branding Panel -->
     <VBox styleClass="brand-panel, responsive-hide-compact"
