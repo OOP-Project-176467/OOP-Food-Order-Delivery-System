@@ -2,6 +2,7 @@ package com.fooddelivery.service;
 
 import com.fooddelivery.exception.AuthenticationException;
 import com.fooddelivery.exception.UserAlreadyExistsException;
+import com.fooddelivery.model.payment.Voucher;
 import com.fooddelivery.model.user.Admin;
 import com.fooddelivery.model.user.Customer;
 import com.fooddelivery.model.user.Driver;
@@ -10,6 +11,8 @@ import com.fooddelivery.model.user.User;
 import com.fooddelivery.util.PasswordUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -91,6 +94,17 @@ class DataStoreTest {
     void testFindVoucherByCode_LowercaseAndMissingCode_ShouldReturnAccordingly() {
         assertTrue(dataStore.findVoucherByCode("welcome10").isPresent());
         assertTrue(dataStore.findVoucherByCode("NOPE").isEmpty());
+    }
+
+    @Test
+    void testSaveVoucher_ExistingCode_ShouldUpdateInMemoryWithoutDuplicating() {
+        int initialCount = dataStore.getVouchers().size();
+        Voucher updated = new Voucher("welcome10", 25000, LocalDate.now().plusMonths(6));
+
+        dataStore.saveVoucher(updated);
+
+        assertEquals(initialCount, dataStore.getVouchers().size());
+        assertEquals(25000, dataStore.findVoucherByCode("WELCOME10").orElseThrow().getDiscountAmount());
     }
 
     @Test

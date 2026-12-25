@@ -45,5 +45,13 @@ class VoucherTest {
                 () -> new Voucher("NEG", -5000, LocalDate.now().plusDays(1)));
         assertThrows(IllegalArgumentException.class,
                 () -> new Voucher("NULLDATE", 10000, null));
+        assertThrows(IllegalArgumentException.class,
+                () -> new Voucher("NAN", Double.NaN, LocalDate.now().plusDays(1)));
+        assertThrows(IllegalArgumentException.class,
+                () -> new Voucher("INF", Double.POSITIVE_INFINITY, LocalDate.now().plusDays(1)));
+
+        Voucher valid = new Voucher("OK", 5000, LocalDate.now().plusDays(1));
+        assertThrows(IllegalArgumentException.class, () -> valid.setDiscountAmount(Double.NaN));
+        assertThrows(IllegalArgumentException.class, () -> valid.setDiscountAmount(Double.POSITIVE_INFINITY));
     }
 }

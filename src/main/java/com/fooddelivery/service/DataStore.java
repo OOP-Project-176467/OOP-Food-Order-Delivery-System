@@ -181,9 +181,30 @@ public class DataStore {
             throw new IllegalArgumentException("Voucher must not be null");
         }
         this.repository.saveVoucher(voucher);
-        if (findVoucherByCode(voucher.getCode()).isEmpty()) {
-            this.vouchers.add(voucher);
+        for (int i = 0; i < this.vouchers.size(); i++) {
+            if (this.vouchers.get(i).getCode().equalsIgnoreCase(voucher.getCode())) {
+                this.vouchers.set(i, voucher);
+                return;
+            }
         }
+        this.vouchers.add(voucher);
+    }
+
+    public boolean hasCustomerUsedVoucher(Customer customer, String voucherCode) {
+        return hasCustomerUsedVoucher(customer, voucherCode, null);
+    }
+
+    public boolean hasCustomerUsedVoucher(Customer customer, String voucherCode, String excludeOrderId) {
+        if (customer == null || voucherCode == null || voucherCode.isBlank()) {
+            return false;
+        }
+        String targetCode = voucherCode.trim();
+        return this.orders.stream()
+                .filter(order -> excludeOrderId == null || !excludeOrderId.equals(order.getOrderId()))
+                .filter(order -> order.getCustomer().getUserId().equals(customer.getUserId()))
+                .filter(order -> order.getStatus() != OrderStatus.CANCELLED)
+                .anyMatch(order -> order.getVoucher() != null
+                        && order.getVoucher().getCode().equalsIgnoreCase(targetCode));
     }
 
     public void deleteVoucher(String code) {

@@ -25,6 +25,7 @@ public class Order {
     private final List<OrderItem> items = new ArrayList<>();
     private OrderStatus status;
     private Voucher voucher;
+    private double appliedDiscount;
     private Payment payment;
     private Review review;
     private Driver driver;
@@ -50,7 +51,7 @@ public class Order {
 
     private Order(String orderId, LocalDateTime orderDate, Customer customer, Restaurant restaurant,
                   String deliveryAddress, List<OrderItem> items, OrderStatus status,
-                  Voucher voucher, Payment payment, Review review) {
+                  Voucher voucher, double appliedDiscount, Payment payment, Review review) {
         if (orderId == null || orderId.isBlank()) {
             throw new IllegalArgumentException("Order ID must not be blank");
         }
@@ -71,6 +72,12 @@ public class Order {
         this.items.addAll(items);
         this.status = status == null ? OrderStatus.PENDING : status;
         this.voucher = voucher;
+        double subtotal = getSubtotal();
+        if (appliedDiscount < 0 || Double.isNaN(appliedDiscount) || Double.isInfinite(appliedDiscount)) {
+            this.appliedDiscount = 0.0;
+        } else {
+            this.appliedDiscount = Math.min(appliedDiscount, subtotal);
+        }
         this.payment = payment;
         this.review = review;
         syncOrderCount(orderId);
@@ -79,7 +86,15 @@ public class Order {
     public static Order reconstitute(String orderId, LocalDateTime orderDate, Customer customer, Restaurant restaurant,
                                      String deliveryAddress, List<OrderItem> items, OrderStatus status,
                                      Voucher voucher, Payment payment, Review review) {
-        return new Order(orderId, orderDate, customer, restaurant, deliveryAddress, items, status, voucher, payment, review);
+        double subtotal = items == null ? 0.0 : items.stream().mapToDouble(OrderItem::getSubtotal).sum();
+        double discount = voucher == null ? 0.0 : Math.min(voucher.getDiscountAmount(), subtotal);
+        return new Order(orderId, orderDate, customer, restaurant, deliveryAddress, items, status, voucher, discount, payment, review);
+    }
+
+    public static Order reconstitute(String orderId, LocalDateTime orderDate, Customer customer, Restaurant restaurant,
+                                     String deliveryAddress, List<OrderItem> items, OrderStatus status,
+                                     Voucher voucher, double appliedDiscount, Payment payment, Review review) {
+        return new Order(orderId, orderDate, customer, restaurant, deliveryAddress, items, status, voucher, appliedDiscount, payment, review);
     }
 
     private static synchronized String nextOrderId() {
@@ -107,6 +122,7 @@ public class Order {
             throw new InvalidVoucherException();
         }
         this.voucher = voucher;
+        this.appliedDiscount = Math.min(voucher.getDiscountAmount(), getSubtotal());
         return getTotalAmount();
     }
 
@@ -122,7 +138,7 @@ public class Order {
     }
 
     public double getDiscount() {
-        return this.voucher == null ? 0 : Math.min(this.voucher.getDiscountAmount(), getSubtotal());
+        return this.appliedDiscount;
     }
 
     public double getTotalAmount() {

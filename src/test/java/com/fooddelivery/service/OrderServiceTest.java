@@ -397,4 +397,26 @@ class OrderServiceTest {
         c.addItem(restaurant.getMenu().findItem("ITEM_3"), 1);
         return c;
     }
+
+    @Test
+    void testVoucherSingleUsePerCustomer_AlreadyUsedOrder_ShouldRejectReuseUnlessCancelled() throws Exception {
+        Order first = orderService.placeOrder(customer, restaurant, cart, null);
+        orderService.applyVoucher(first, "WELCOME10");
+
+        // Same customer cannot reuse WELCOME10 on another order while first order is active/delivered.
+        assertThrows(InvalidVoucherException.class,
+                () -> orderService.validateVoucherForCustomer(customer, "WELCOME10"));
+        Order second = orderService.placeOrder(customer, restaurant, singleItemCart(), null);
+        assertThrows(InvalidVoucherException.class,
+                () -> orderService.applyVoucher(second, "WELCOME10"));
+
+        // A different customer can still use WELCOME10.
+        Customer otherCustomer = new Customer("customer2", "hash", "c2@mail.com", "0901999999", "Addr 2");
+        dataStore.registerUser(otherCustomer);
+        assertEquals("WELCOME10", orderService.validateVoucherForCustomer(otherCustomer, "WELCOME10").getCode());
+
+        // If the first order is cancelled, the original customer can reuse WELCOME10.
+        orderService.rejectOrder(first);
+        assertEquals("WELCOME10", orderService.validateVoucherForCustomer(customer, "WELCOME10").getCode());
+    }
 }

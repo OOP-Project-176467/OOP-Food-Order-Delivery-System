@@ -12,8 +12,8 @@ public class Voucher {
         if (code == null || code.isBlank()) {
             throw new IllegalArgumentException("Voucher must not be left blank.");
         }
-        if (discountAmount < 0) {
-            throw new IllegalArgumentException("Discount amount must not be negative.");
+        if (discountAmount < 0 || Double.isNaN(discountAmount) || Double.isInfinite(discountAmount)) {
+            throw new IllegalArgumentException("Discount amount must be a non-negative finite number.");
         }
         if (expiryDate == null) {
             throw new IllegalArgumentException("Expiry date must not be null.");
@@ -43,8 +43,8 @@ public class Voucher {
     }
 
     public void setDiscountAmount(double discountAmount) {
-        if (discountAmount < 0) {
-            throw new IllegalArgumentException("Discount amount must not be negative.");
+        if (discountAmount < 0 || Double.isNaN(discountAmount) || Double.isInfinite(discountAmount)) {
+            throw new IllegalArgumentException("Discount amount must be a non-negative finite number.");
         }
         this.discountAmount = discountAmount;
     }
