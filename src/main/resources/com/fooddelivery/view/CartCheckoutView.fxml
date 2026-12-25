@@ -6,6 +6,7 @@
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.control.Separator?>
+<?import javafx.scene.control.SplitPane?>
 <?import javafx.scene.control.TableColumn?>
 <?import javafx.scene.control.TableView?>
 <?import javafx.scene.control.TextField?>
@@ -27,39 +28,42 @@
             <Button fx:id="backToMenuButton"
                     text="Back to Menu"
                     styleClass="btn-secondary"
+                    minWidth="-Infinity"
                     onAction="#handleBackToMenu"/>
-            <Label text="Cart &amp; Checkout" styleClass="nav-brand"/>
-            <Label fx:id="restaurantBannerLabel" text="No restaurant selected" styleClass="subtitle-label"/>
-            <Region HBox.hgrow="ALWAYS"/>
+            <Label text="Cart &amp; Checkout" styleClass="nav-brand" minWidth="-Infinity"/>
+            <Label fx:id="restaurantBannerLabel" text="No restaurant selected" styleClass="subtitle-label" minWidth="0.0"/>
+            <Region HBox.hgrow="ALWAYS" minWidth="8.0"/>
             <Button fx:id="trackOrdersButton"
                     text="Track Orders"
                     styleClass="btn-secondary"
+                    minWidth="-Infinity"
                     onAction="#handleTrackOrders"/>
             <Button fx:id="logoutButton"
                     text="Sign Out"
                     styleClass="btn-ghost"
+                    minWidth="-Infinity"
                     onAction="#handleLogout"/>
         </HBox>
     </top>
 
-    <!-- Main Two-Column Content -->
+    <!-- Main Adaptive Two-Column Content -->
     <center>
-        <HBox spacing="18.0">
+        <SplitPane styleClass="responsive-split, content-split" dividerPositions="0.60" userData="0.60">
             <padding>
-                <Insets top="18.0" right="20.0" bottom="18.0" left="20.0"/>
+                <Insets top="16.0" right="18.0" bottom="16.0" left="18.0"/>
             </padding>
 
             <!-- Left Card: Cart Items & Quantity Controls -->
-            <VBox styleClass="card" HBox.hgrow="ALWAYS" spacing="12.0">
+            <VBox styleClass="card" minWidth="300.0" minHeight="200.0" spacing="12.0">
                 <HBox alignment="CENTER_LEFT" spacing="10.0">
-                    <VBox spacing="2.0">
+                    <VBox spacing="2.0" HBox.hgrow="ALWAYS" minWidth="0.0">
                         <Label text="Your Cart" styleClass="section-title"/>
                         <Label fx:id="itemCountLabel" text="0 items in cart" styleClass="subtitle-label"/>
                     </VBox>
-                    <Region HBox.hgrow="ALWAYS"/>
                     <Button fx:id="clearCartButton"
                             text="Clear Cart"
                             styleClass="btn-danger"
+                            minWidth="-Infinity"
                             onAction="#handleClearCart"/>
                 </HBox>
 
@@ -67,11 +71,11 @@
                            VBox.vgrow="ALWAYS"
                            styleClass="app-table-view">
                     <columns>
-                        <TableColumn fx:id="cartRestaurantColumn" text="Store" prefWidth="135.0"/>
-                        <TableColumn fx:id="cartItemNameColumn" text="Dish" prefWidth="145.0"/>
-                        <TableColumn fx:id="cartUnitPriceColumn" text="Unit Price" prefWidth="100.0"/>
-                        <TableColumn fx:id="cartQuantityColumn" text="Qty" prefWidth="55.0"/>
-                        <TableColumn fx:id="cartSubtotalColumn" text="Subtotal" prefWidth="110.0"/>
+                        <TableColumn fx:id="cartRestaurantColumn" text="Store" prefWidth="125.0" minWidth="80.0"/>
+                        <TableColumn fx:id="cartItemNameColumn" text="Dish" prefWidth="135.0" minWidth="80.0"/>
+                        <TableColumn fx:id="cartUnitPriceColumn" text="Unit Price" prefWidth="95.0" minWidth="75.0"/>
+                        <TableColumn fx:id="cartQuantityColumn" text="Qty" prefWidth="50.0" minWidth="42.0"/>
+                        <TableColumn fx:id="cartSubtotalColumn" text="Subtotal" prefWidth="105.0" minWidth="80.0"/>
                     </columns>
                 </TableView>
 
@@ -80,26 +84,32 @@
                            text="Select an item to update"
                            styleClass="field-label"
                            HBox.hgrow="ALWAYS"
+                           minWidth="0.0"
                            maxWidth="Infinity"/>
                     <Button fx:id="decreaseCartQtyButton"
                             text="-"
                             styleClass="btn-qty"
+                            minWidth="-Infinity"
                             onAction="#handleDecreaseCartQuantity"/>
                     <TextField fx:id="editQuantityField"
-                               prefWidth="56.0"
+                               prefWidth="52.0"
+                               minWidth="46.0"
                                alignment="CENTER"
                                onAction="#handleUpdateQuantity"/>
                     <Button fx:id="increaseCartQtyButton"
                             text="+"
                             styleClass="btn-qty"
+                            minWidth="-Infinity"
                             onAction="#handleIncreaseCartQuantity"/>
                     <Button fx:id="updateQuantityButton"
                             text="Update"
                             styleClass="btn-secondary"
+                            minWidth="-Infinity"
                             onAction="#handleUpdateQuantity"/>
                     <Button fx:id="removeItemButton"
                             text="Remove"
                             styleClass="btn-danger"
+                            minWidth="-Infinity"
                             onAction="#handleRemoveItem"/>
                 </HBox>
             </VBox>
@@ -107,8 +117,8 @@
             <!-- Right Panel: Delivery, Voucher, Payment & Totals -->
             <ScrollPane fitToWidth="true"
                         styleClass="auth-scroll-pane"
-                        prefWidth="370.0"
-                        minWidth="320.0">
+                        minWidth="260.0"
+                        minHeight="220.0">
                 <content>
                     <VBox styleClass="card" spacing="14.0">
                         <Label text="Checkout Summary" styleClass="section-title"/>
@@ -129,10 +139,12 @@
                                 <Button fx:id="applyVoucherButton"
                                         text="Apply"
                                         styleClass="btn-secondary"
+                                        minWidth="-Infinity"
                                         onAction="#handleApplyVoucher"/>
                                 <Button fx:id="removeVoucherButton"
                                         text="Clear"
                                         styleClass="btn-ghost"
+                                        minWidth="-Infinity"
                                         visible="false"
                                         managed="false"
                                         onAction="#handleRemoveVoucher"/>
@@ -179,6 +191,6 @@
                     </VBox>
                 </content>
             </ScrollPane>
-        </HBox>
+        </SplitPane>
     </center>
 </BorderPane>

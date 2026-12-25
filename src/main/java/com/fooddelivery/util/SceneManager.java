@@ -1,8 +1,10 @@
 package com.fooddelivery.util;
 
 import javafx.fxml.FXMLLoader;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
 
 import java.io.IOException;
@@ -27,9 +29,6 @@ public final class SceneManager {
     public static final String STAFF_VIEW = "StaffView.fxml";
     public static final String DRIVER_VIEW = "DriverView.fxml";
     public static final String ADMIN_VIEW = "AdminView.fxml";
-
-    private static final double DEFAULT_WIDTH = 960.0;
-    private static final double DEFAULT_HEIGHT = 660.0;
 
     private static Stage primaryStage;
 
@@ -68,13 +67,16 @@ public final class SceneManager {
 
             Scene scene = primaryStage.getScene();
             if (scene == null) {
-                scene = new Scene(root, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+                Rectangle2D bounds = Screen.getPrimary().getVisualBounds();
+                double[] initialSize = ResponsiveManager.computeInitialWindowSize(bounds.getWidth(), bounds.getHeight());
+                scene = new Scene(root, initialSize[0], initialSize[1]);
                 primaryStage.setScene(scene);
             } else {
                 scene.setRoot(root);
             }
 
             attachStylesheet(scene);
+            ResponsiveManager.bind(scene, root);
 
             if (title != null && !title.isBlank()) {
                 primaryStage.setTitle(title);

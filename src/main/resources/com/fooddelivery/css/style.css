@@ -640,3 +640,99 @@
     -fx-font-size: 13px;
     -fx-text-fill: #334155;
 }
+
+/* ============================================================
+   Responsive Layout & Breakpoint Adjustments
+   ============================================================ */
+.responsive-split {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.content-split {
+    -fx-padding: 16 18 16 18;
+}
+
+.layout-compact .content-split {
+    -fx-padding: 10 10 10 10;
+}
+
+.layout-wide .content-split {
+    -fx-padding: 20 26 20 26;
+}
+
+.responsive-split > .split-pane-divider {
+    -fx-background-color: transparent;
+    -fx-padding: 0 7 0 7;
+}
+
+.responsive-split:vertical > .split-pane-divider {
+    -fx-padding: 7 0 7 0;
+}
+
+.responsive-split > .split-pane-divider:hover {
+    -fx-background-color: rgba(255, 87, 34, 0.16);
+    -fx-background-radius: 4;
+}
+
+/* Compact window breakpoint (< 820px) */
+.layout-compact .top-bar {
+    -fx-padding: 10 12 10 12;
+}
+
+.layout-compact .card {
+    -fx-padding: 16 16 14 16;
+    -fx-background-radius: 12;
+    -fx-border-radius: 12;
+}
+
+.layout-compact .nav-brand {
+    -fx-font-size: 14.5px;
+}
+
+.layout-compact .title-label {
+    -fx-font-size: 19px;
+}
+
+.layout-compact .section-title {
+    -fx-font-size: 16px;
+}
+
+.layout-compact .btn-primary,
+.layout-compact .btn-secondary,
+.layout-compact .btn-danger,
+.layout-compact .btn-success {
+    -fx-padding: 8 12 8 12;
+    -fx-font-size: 13px;
+}
+
+.layout-compact .btn-ghost {
+    -fx-padding: 7 10 7 10;
+    -fx-font-size: 13px;
+}
+
+.layout-compact .action-bar {
+    -fx-padding: 8 10 8 10;
+}
+
+.layout-compact .app-table-view .table-cell {
+    -fx-padding: 7 8 7 8;
+}
+
+/* Wide window breakpoint (>= 1240px) */
+.layout-wide .top-bar {
+    -fx-padding: 14 28 14 28;
+}
+
+.layout-wide .card {
+    -fx-padding: 30 30 26 30;
+}
+
+.layout-wide .title-label {
+    -fx-font-size: 24px;
+}
+
+.layout-wide .section-title {
+    -fx-font-size: 19px;
+}

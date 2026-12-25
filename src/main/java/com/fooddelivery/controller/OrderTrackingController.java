@@ -105,7 +105,7 @@ public class OrderTrackingController {
     }
 
     private void setupTable() {
-        ordersTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        ordersTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         orderIdColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getOrderId()));
         restaurantColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getRestaurant().getName()));
         dateColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(FormatUtil.formatShortDateTime(c.getValue().getOrderDate())));

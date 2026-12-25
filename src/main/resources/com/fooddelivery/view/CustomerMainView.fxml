@@ -4,6 +4,7 @@
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.SplitPane?>
 <?import javafx.scene.control.Tab?>
 <?import javafx.scene.control.TabPane?>
 <?import javafx.scene.control.TableColumn?>
@@ -24,33 +25,36 @@
     <!-- Top Navigation Bar -->
     <top>
         <HBox styleClass="top-bar" alignment="CENTER_LEFT" spacing="12.0">
-            <Label text="FOOD DELIVERY" styleClass="nav-brand"/>
-            <Label fx:id="welcomeLabel" text="Welcome" styleClass="subtitle-label"/>
-            <Region HBox.hgrow="ALWAYS"/>
+            <Label text="FOOD DELIVERY" styleClass="nav-brand" minWidth="-Infinity"/>
+            <Label fx:id="welcomeLabel" text="Welcome" styleClass="subtitle-label" minWidth="0.0"/>
+            <Region HBox.hgrow="ALWAYS" minWidth="8.0"/>
             <Button fx:id="trackOrdersButton"
                     text="Track Orders"
                     styleClass="btn-secondary"
+                    minWidth="-Infinity"
                     onAction="#handleTrackOrders"/>
             <Button fx:id="viewCartButton"
                     text="Cart (0)"
                     styleClass="btn-primary"
+                    minWidth="-Infinity"
                     onAction="#handleViewCart"/>
             <Button fx:id="logoutButton"
                     text="Sign Out"
                     styleClass="btn-ghost"
+                    minWidth="-Infinity"
                     onAction="#handleLogout"/>
         </HBox>
     </top>
 
-    <!-- Main Two-Column Content -->
+    <!-- Main Adaptive Two-Column Content -->
     <center>
-        <HBox spacing="18.0">
+        <SplitPane styleClass="responsive-split, content-split" dividerPositions="0.35" userData="0.35">
             <padding>
-                <Insets top="18.0" right="20.0" bottom="18.0" left="20.0"/>
+                <Insets top="16.0" right="18.0" bottom="16.0" left="18.0"/>
             </padding>
 
             <!-- Left Panel: Restaurant Directory & Search -->
-            <VBox styleClass="card" prefWidth="330.0" minWidth="280.0" spacing="12.0">
+            <VBox styleClass="card" minWidth="220.0" minHeight="180.0" spacing="12.0">
                 <VBox spacing="2.0">
                     <Label text="Restaurants" styleClass="section-title"/>
                     <Label fx:id="restaurantCountLabel" text="0 restaurants available" styleClass="subtitle-label"/>
@@ -63,6 +67,7 @@
                     <Button fx:id="clearSearchButton"
                             text="Clear"
                             styleClass="btn-secondary"
+                            minWidth="-Infinity"
                             onAction="#handleClearSearch"/>
                 </HBox>
 
@@ -72,16 +77,18 @@
             </VBox>
 
             <!-- Right Panel: Selected Restaurant Menu & Add to Cart -->
-            <VBox styleClass="card" HBox.hgrow="ALWAYS" spacing="12.0">
+            <VBox styleClass="card" minWidth="320.0" minHeight="240.0" spacing="12.0">
                 <VBox spacing="4.0">
                     <HBox alignment="CENTER_LEFT" spacing="10.0">
                         <Label fx:id="selectedRestaurantNameLabel"
                                text="Select a restaurant"
                                styleClass="section-title"
                                HBox.hgrow="ALWAYS"
+                               minWidth="0.0"
                                maxWidth="Infinity"/>
                         <Label fx:id="selectedRestaurantRatingLabel"
                                text="★ 0.0"
+                               minWidth="-Infinity"
                                styleClass="rating-badge"/>
                     </HBox>
                     <Label fx:id="selectedRestaurantAddressLabel"
@@ -105,36 +112,41 @@
                                                VBox.vgrow="ALWAYS"
                                                styleClass="app-table-view">
                                         <columns>
-                                            <TableColumn fx:id="itemNameColumn" text="Dish" prefWidth="150.0"/>
-                                            <TableColumn fx:id="itemDescriptionColumn" text="Description" prefWidth="210.0"/>
-                                            <TableColumn fx:id="itemPriceColumn" text="Price" prefWidth="105.0"/>
-                                            <TableColumn fx:id="itemStatusColumn" text="Status" prefWidth="95.0"/>
+                                            <TableColumn fx:id="itemNameColumn" text="Dish" prefWidth="140.0" minWidth="90.0"/>
+                                            <TableColumn fx:id="itemDescriptionColumn" text="Description" prefWidth="190.0" minWidth="100.0"/>
+                                            <TableColumn fx:id="itemPriceColumn" text="Price" prefWidth="100.0" minWidth="80.0"/>
+                                            <TableColumn fx:id="itemStatusColumn" text="Status" prefWidth="90.0" minWidth="75.0"/>
                                         </columns>
                                     </TableView>
 
-                                    <HBox styleClass="action-bar" alignment="CENTER_LEFT" spacing="10.0">
+                                    <HBox styleClass="action-bar" alignment="CENTER_LEFT" spacing="8.0">
                                         <Label fx:id="selectedItemLabel"
                                                text="Select a dish to add"
                                                styleClass="field-label"
                                                HBox.hgrow="ALWAYS"
+                                               minWidth="0.0"
                                                maxWidth="Infinity"/>
-                                        <Label text="Qty:" styleClass="field-label"/>
+                                        <Label text="Qty:" styleClass="field-label" minWidth="-Infinity"/>
                                         <Button fx:id="decreaseQtyButton"
                                                 text="-"
                                                 styleClass="btn-qty"
+                                                minWidth="-Infinity"
                                                 onAction="#handleDecreaseQuantity"/>
                                         <TextField fx:id="quantityField"
                                                    text="1"
-                                                   prefWidth="56.0"
+                                                   prefWidth="52.0"
+                                                   minWidth="46.0"
                                                    alignment="CENTER"
                                                    onAction="#handleAddToCart"/>
                                         <Button fx:id="increaseQtyButton"
                                                 text="+"
                                                 styleClass="btn-qty"
+                                                minWidth="-Infinity"
                                                 onAction="#handleIncreaseQuantity"/>
                                         <Button fx:id="addToCartButton"
                                                 text="Add to Cart"
                                                 styleClass="btn-primary"
+                                                minWidth="-Infinity"
                                                 onAction="#handleAddToCart"/>
                                     </HBox>
 
@@ -163,6 +175,6 @@
                     </tabs>
                 </TabPane>
             </VBox>
-        </HBox>
+        </SplitPane>
     </center>
 </BorderPane>

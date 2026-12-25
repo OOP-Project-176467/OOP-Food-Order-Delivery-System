@@ -88,7 +88,7 @@ public class DriverController {
     }
 
     private void setupTables() {
-        waitingTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        waitingTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         waitingIdColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getOrderId()));
         waitingPickupColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(
                 c.getValue().getRestaurant().getName() + " — " + c.getValue().getRestaurant().getAddress()));
@@ -96,7 +96,7 @@ public class DriverController {
         waitingTotalColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(
                 FormatUtil.formatCurrency(c.getValue().getTotalAmount())));
 
-        historyTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        historyTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         historyIdColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getOrderId()));
         historyRestaurantColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getRestaurant().getName()));
         historyCustomerColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getCustomer().getUserName()));

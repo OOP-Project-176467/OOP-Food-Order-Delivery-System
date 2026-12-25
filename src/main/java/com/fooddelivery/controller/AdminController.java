@@ -97,7 +97,7 @@ public class AdminController {
         roleFilterComboBox.valueProperty().addListener((obs, oldValue, newValue) -> refreshUsers());
         userSearchField.textProperty().addListener((obs, oldValue, newValue) -> refreshUsers());
 
-        usersTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        usersTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         userIdColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getUserId()));
         usernameColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getUserName()
                 + (Objects.equals(c.getValue(), admin) ? " (you)" : "")));
@@ -183,7 +183,7 @@ public class AdminController {
     // ------------------------------------------------------------------ restaurants
 
     private void setupRestaurantsTab() {
-        restaurantsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        restaurantsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         restaurantIdColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getRestaurantId()));
         restaurantNameColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getName()));
         restaurantAddressColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getAddress()));

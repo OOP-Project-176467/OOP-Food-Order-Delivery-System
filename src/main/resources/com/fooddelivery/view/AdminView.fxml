@@ -4,6 +4,8 @@
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.SplitPane?>
 <?import javafx.scene.control.Tab?>
 <?import javafx.scene.control.TabPane?>
 <?import javafx.scene.control.TableColumn?>
@@ -25,52 +27,53 @@
     <!-- Top Navigation Bar -->
     <top>
         <HBox styleClass="top-bar" alignment="CENTER_LEFT" spacing="12.0">
-            <Label text="FOOD DELIVERY" styleClass="nav-brand"/>
-            <Label fx:id="welcomeLabel" text="Administration" styleClass="subtitle-label"/>
-            <Region HBox.hgrow="ALWAYS"/>
-            <Label fx:id="summaryChip" styleClass="user-chip"/>
-            <Button text="Refresh" styleClass="btn-ghost" onAction="#handleRefresh"/>
-            <Button text="Sign Out" styleClass="btn-ghost" onAction="#handleLogout"/>
+            <Label text="FOOD DELIVERY" styleClass="nav-brand" minWidth="-Infinity"/>
+            <Label fx:id="welcomeLabel" text="Administration" styleClass="subtitle-label" minWidth="0.0"/>
+            <Region HBox.hgrow="ALWAYS" minWidth="8.0"/>
+            <Label fx:id="summaryChip" styleClass="user-chip, responsive-hide-compact" minWidth="-Infinity"/>
+            <Button text="Refresh" styleClass="btn-ghost" minWidth="-Infinity" onAction="#handleRefresh"/>
+            <Button text="Sign Out" styleClass="btn-ghost" minWidth="-Infinity" onAction="#handleLogout"/>
         </HBox>
     </top>
 
     <center>
         <TabPane fx:id="mainTabPane" styleClass="main-tab-pane" tabClosingPolicy="UNAVAILABLE">
             <padding>
-                <Insets top="12.0" right="20.0" bottom="18.0" left="20.0"/>
+                <Insets top="12.0" right="18.0" bottom="16.0" left="18.0"/>
             </padding>
 
             <!-- Users tab -->
             <Tab text="Users">
                 <VBox styleClass="card" spacing="10.0">
                     <HBox alignment="CENTER_LEFT" spacing="10.0">
-                        <VBox spacing="2.0">
+                        <VBox spacing="2.0" HBox.hgrow="ALWAYS" minWidth="0.0">
                             <Label text="User Accounts" styleClass="section-title"/>
                             <Label fx:id="userCountLabel" text="0 users" styleClass="subtitle-label"/>
                         </VBox>
-                        <Region HBox.hgrow="ALWAYS"/>
-                        <TextField fx:id="userSearchField" promptText="Search username or email" prefWidth="220.0"/>
-                        <ComboBox fx:id="roleFilterComboBox" prefWidth="150.0"/>
+                        <TextField fx:id="userSearchField" promptText="Search username or email" prefWidth="200.0" minWidth="120.0"/>
+                        <ComboBox fx:id="roleFilterComboBox" prefWidth="150.0" minWidth="115.0"/>
                     </HBox>
                     <TableView fx:id="usersTable" styleClass="app-table-view" VBox.vgrow="ALWAYS">
                         <columns>
-                            <TableColumn fx:id="userIdColumn" text="ID" prefWidth="90.0" minWidth="90.0" maxWidth="110.0"/>
-                            <TableColumn fx:id="usernameColumn" text="Username" prefWidth="130.0"/>
-                            <TableColumn fx:id="roleColumn" text="Role" prefWidth="150.0"/>
-                            <TableColumn fx:id="emailColumn" text="Email" prefWidth="200.0"/>
-                            <TableColumn fx:id="phoneColumn" text="Phone" prefWidth="110.0" minWidth="105.0" maxWidth="130.0"/>
-                            <TableColumn fx:id="accountStatusColumn" text="Status" prefWidth="100.0" minWidth="100.0" maxWidth="120.0"/>
+                            <TableColumn fx:id="userIdColumn" text="ID" prefWidth="82.0" minWidth="68.0"/>
+                            <TableColumn fx:id="usernameColumn" text="Username" prefWidth="125.0" minWidth="85.0"/>
+                            <TableColumn fx:id="roleColumn" text="Role" prefWidth="140.0" minWidth="90.0"/>
+                            <TableColumn fx:id="emailColumn" text="Email" prefWidth="190.0" minWidth="110.0"/>
+                            <TableColumn fx:id="phoneColumn" text="Phone" prefWidth="105.0" minWidth="85.0"/>
+                            <TableColumn fx:id="accountStatusColumn" text="Status" prefWidth="95.0" minWidth="80.0"/>
                         </columns>
                         <placeholder>
                             <Label text="No users match the filter." styleClass="placeholder-label"/>
                         </placeholder>
                     </TableView>
                     <HBox spacing="10.0" alignment="CENTER_RIGHT">
-                        <Label fx:id="userHintLabel" styleClass="hint-label" HBox.hgrow="ALWAYS" maxWidth="Infinity"
+                        <Label fx:id="userHintLabel" styleClass="hint-label" HBox.hgrow="ALWAYS" minWidth="0.0" maxWidth="Infinity"
                                text="Select an account to lock, unlock or delete it."/>
                         <Button fx:id="lockUserButton" text="Lock Account" styleClass="btn-secondary"
+                                minWidth="-Infinity"
                                 onAction="#handleToggleLock"/>
                         <Button fx:id="deleteUserButton" text="Delete Account" styleClass="btn-danger"
+                                minWidth="-Infinity"
                                 onAction="#handleDeleteUser"/>
                     </HBox>
                 </VBox>
@@ -78,20 +81,20 @@
 
             <!-- Restaurants tab -->
             <Tab text="Restaurants">
-                <HBox spacing="18.0">
-                    <VBox styleClass="card" spacing="10.0" HBox.hgrow="ALWAYS" minWidth="440.0">
+                <SplitPane styleClass="responsive-split" dividerPositions="0.64" userData="0.64">
+                    <VBox styleClass="card" spacing="10.0" minWidth="280.0" minHeight="180.0">
                         <VBox spacing="2.0">
                             <Label text="Restaurants" styleClass="section-title"/>
                             <Label fx:id="restaurantCountLabel" text="0 restaurants" styleClass="subtitle-label"/>
                         </VBox>
                         <TableView fx:id="restaurantsTable" styleClass="app-table-view" VBox.vgrow="ALWAYS">
                             <columns>
-                                <TableColumn fx:id="restaurantIdColumn" text="ID" prefWidth="80.0" minWidth="80.0" maxWidth="100.0"/>
-                                <TableColumn fx:id="restaurantNameColumn" text="Name" prefWidth="160.0"/>
-                                <TableColumn fx:id="restaurantAddressColumn" text="Address" prefWidth="190.0"/>
-                                <TableColumn fx:id="restaurantRatingColumn" text="Rating" prefWidth="70.0" minWidth="70.0" maxWidth="90.0"/>
-                                <TableColumn fx:id="restaurantItemsColumn" text="Items" prefWidth="65.0" minWidth="65.0" maxWidth="80.0"/>
-                                <TableColumn fx:id="restaurantOrdersColumn" text="Orders" prefWidth="70.0" minWidth="70.0" maxWidth="90.0"/>
+                                <TableColumn fx:id="restaurantIdColumn" text="ID" prefWidth="72.0" minWidth="60.0"/>
+                                <TableColumn fx:id="restaurantNameColumn" text="Name" prefWidth="150.0" minWidth="90.0"/>
+                                <TableColumn fx:id="restaurantAddressColumn" text="Address" prefWidth="180.0" minWidth="100.0"/>
+                                <TableColumn fx:id="restaurantRatingColumn" text="Rating" prefWidth="68.0" minWidth="58.0"/>
+                                <TableColumn fx:id="restaurantItemsColumn" text="Items" prefWidth="60.0" minWidth="52.0"/>
+                                <TableColumn fx:id="restaurantOrdersColumn" text="Orders" prefWidth="65.0" minWidth="55.0"/>
                             </columns>
                             <placeholder>
                                 <Label text="No restaurants yet." styleClass="placeholder-label"/>
@@ -99,26 +102,31 @@
                         </TableView>
                         <HBox alignment="CENTER_RIGHT">
                             <Button fx:id="deleteRestaurantButton" text="Delete Restaurant" styleClass="btn-danger"
+                                    minWidth="-Infinity"
                                     onAction="#handleDeleteRestaurant"/>
                         </HBox>
                     </VBox>
 
-                    <VBox styleClass="card" spacing="10.0" prefWidth="300.0" minWidth="280.0">
-                        <Label text="Add Restaurant" styleClass="section-title"/>
-                        <VBox spacing="4.0">
-                            <Label text="Name" styleClass="field-label"/>
-                            <TextField fx:id="restaurantNameField" promptText="e.g., Com Tam Sai Gon"/>
-                        </VBox>
-                        <VBox spacing="4.0">
-                            <Label text="Address" styleClass="field-label"/>
-                            <TextField fx:id="restaurantAddressField" promptText="e.g., 5 Giai Phong, Ha Noi"/>
-                        </VBox>
-                        <Button text="Add Restaurant" styleClass="btn-primary" maxWidth="Infinity"
-                                onAction="#handleAddRestaurant"/>
-                        <Label text="Staff can link themselves to a new restaurant the first time they sign in."
-                               styleClass="hint-label" wrapText="true"/>
-                    </VBox>
-                </HBox>
+                    <ScrollPane fitToWidth="true" styleClass="auth-scroll-pane" minWidth="250.0" minHeight="180.0">
+                        <content>
+                            <VBox styleClass="card" spacing="10.0">
+                                <Label text="Add Restaurant" styleClass="section-title"/>
+                                <VBox spacing="4.0">
+                                    <Label text="Name" styleClass="field-label"/>
+                                    <TextField fx:id="restaurantNameField" promptText="e.g., Com Tam Sai Gon"/>
+                                </VBox>
+                                <VBox spacing="4.0">
+                                    <Label text="Address" styleClass="field-label"/>
+                                    <TextField fx:id="restaurantAddressField" promptText="e.g., 5 Giai Phong, Ha Noi"/>
+                                </VBox>
+                                <Button text="Add Restaurant" styleClass="btn-primary" maxWidth="Infinity"
+                                        onAction="#handleAddRestaurant"/>
+                                <Label text="Staff can link themselves to a new restaurant the first time they sign in."
+                                       styleClass="hint-label" wrapText="true"/>
+                            </VBox>
+                        </content>
+                    </ScrollPane>
+                </SplitPane>
             </Tab>
         </TabPane>
     </center>

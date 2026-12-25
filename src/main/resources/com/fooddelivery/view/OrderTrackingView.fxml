@@ -5,10 +5,12 @@
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ListView?>
 <?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.SplitPane?>
 <?import javafx.scene.control.TableColumn?>
 <?import javafx.scene.control.TableView?>
 <?import javafx.scene.control.TextArea?>
 <?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.ColumnConstraints?>
 <?import javafx.scene.layout.FlowPane?>
 <?import javafx.scene.layout.GridPane?>
 <?import javafx.scene.layout.HBox?>
@@ -26,34 +28,34 @@
     <!-- Top Navigation Bar -->
     <top>
         <HBox styleClass="top-bar" alignment="CENTER_LEFT" spacing="12.0">
-            <Label text="FOOD DELIVERY" styleClass="nav-brand"/>
-            <Label fx:id="welcomeLabel" text="My Orders" styleClass="subtitle-label"/>
-            <Region HBox.hgrow="ALWAYS"/>
-            <Button text="Back to Menu" styleClass="btn-secondary" onAction="#handleBackToMenu"/>
-            <Button text="Refresh" styleClass="btn-ghost" onAction="#handleRefresh"/>
-            <Button text="Sign Out" styleClass="btn-ghost" onAction="#handleLogout"/>
+            <Label text="FOOD DELIVERY" styleClass="nav-brand" minWidth="-Infinity"/>
+            <Label fx:id="welcomeLabel" text="My Orders" styleClass="subtitle-label" minWidth="0.0"/>
+            <Region HBox.hgrow="ALWAYS" minWidth="8.0"/>
+            <Button text="Back to Menu" styleClass="btn-secondary" minWidth="-Infinity" onAction="#handleBackToMenu"/>
+            <Button text="Refresh" styleClass="btn-ghost" minWidth="-Infinity" onAction="#handleRefresh"/>
+            <Button text="Sign Out" styleClass="btn-ghost" minWidth="-Infinity" onAction="#handleLogout"/>
         </HBox>
     </top>
 
     <center>
-        <HBox spacing="18.0">
+        <SplitPane styleClass="responsive-split, content-split" dividerPositions="0.62" userData="0.62">
             <padding>
-                <Insets top="18.0" right="20.0" bottom="18.0" left="20.0"/>
+                <Insets top="16.0" right="18.0" bottom="16.0" left="18.0"/>
             </padding>
 
             <!-- Left: order list -->
-            <VBox styleClass="card" spacing="12.0" HBox.hgrow="ALWAYS" minWidth="420.0">
+            <VBox styleClass="card" spacing="12.0" minWidth="280.0" minHeight="180.0">
                 <VBox spacing="2.0">
                     <Label text="Your Orders" styleClass="section-title"/>
                     <Label fx:id="orderCountLabel" text="0 orders" styleClass="subtitle-label"/>
                 </VBox>
                 <TableView fx:id="ordersTable" styleClass="app-table-view" VBox.vgrow="ALWAYS">
                     <columns>
-                        <TableColumn fx:id="orderIdColumn" text="Order" prefWidth="82.0" minWidth="82.0" maxWidth="100.0"/>
-                        <TableColumn fx:id="restaurantColumn" text="Restaurant" prefWidth="150.0" minWidth="110.0"/>
-                        <TableColumn fx:id="dateColumn" text="Placed" prefWidth="100.0" minWidth="100.0" maxWidth="120.0"/>
-                        <TableColumn fx:id="totalColumn" text="Total" prefWidth="112.0" minWidth="112.0" maxWidth="135.0"/>
-                        <TableColumn fx:id="statusColumn" text="Status" prefWidth="112.0" minWidth="112.0" maxWidth="130.0"/>
+                        <TableColumn fx:id="orderIdColumn" text="Order" prefWidth="76.0" minWidth="65.0"/>
+                        <TableColumn fx:id="restaurantColumn" text="Restaurant" prefWidth="145.0" minWidth="95.0"/>
+                        <TableColumn fx:id="dateColumn" text="Placed" prefWidth="95.0" minWidth="80.0"/>
+                        <TableColumn fx:id="totalColumn" text="Total" prefWidth="105.0" minWidth="85.0"/>
+                        <TableColumn fx:id="statusColumn" text="Status" prefWidth="105.0" minWidth="85.0"/>
                     </columns>
                     <placeholder>
                         <Label text="You have not placed any orders yet." styleClass="placeholder-label"/>
@@ -64,7 +66,7 @@
             </VBox>
 
             <!-- Right: order details & review -->
-            <ScrollPane fitToWidth="true" prefWidth="340.0" minWidth="320.0" styleClass="auth-scroll-pane">
+            <ScrollPane fitToWidth="true" minWidth="260.0" minHeight="200.0" styleClass="auth-scroll-pane">
                 <content>
                     <VBox styleClass="card" spacing="12.0">
                         <Label fx:id="noSelectionLabel" text="Select an order to see its details."
@@ -74,13 +76,17 @@
                             <HBox spacing="10.0" alignment="CENTER_LEFT">
                                 <Label fx:id="detailOrderIdLabel" text="ORD_" styleClass="section-title"/>
                                 <Region HBox.hgrow="ALWAYS"/>
-                                <Label fx:id="detailStatusLabel" text="PENDING" styleClass="status-badge"/>
+                                <Label fx:id="detailStatusLabel" text="PENDING" styleClass="status-badge" minWidth="-Infinity"/>
                             </HBox>
 
                             <!-- Progress tracker -->
                             <FlowPane fx:id="progressBox" hgap="4.0" vgap="6.0" alignment="CENTER_LEFT"/>
 
                             <GridPane hgap="10.0" vgap="6.0">
+                                <columnConstraints>
+                                    <ColumnConstraints minWidth="-Infinity" hgrow="NEVER"/>
+                                    <ColumnConstraints minWidth="0.0" hgrow="ALWAYS"/>
+                                </columnConstraints>
                                 <Label text="Restaurant" styleClass="detail-key" GridPane.rowIndex="0"/>
                                 <Label fx:id="detailRestaurantLabel" styleClass="detail-value" wrapText="true"
                                        GridPane.columnIndex="1" GridPane.rowIndex="0"/>
@@ -126,6 +132,6 @@
                     </VBox>
                 </content>
             </ScrollPane>
-        </HBox>
+        </SplitPane>
     </center>
 </BorderPane>
