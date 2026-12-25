@@ -156,20 +156,6 @@ public class DataStore {
         this.repository.deleteMenuItem(itemId);
     }
 
-    public void persistMenuItem(Restaurant restaurant, MenuItem item) {
-        if (restaurant == null || item == null) {
-            throw new IllegalArgumentException("Restaurant and MenuItem must not be null");
-        }
-        this.repository.saveMenuItem(restaurant.getRestaurantId(), item);
-    }
-
-    public void persistMenuItemDeletion(String itemId) {
-        if (itemId == null) {
-            throw new IllegalArgumentException("Item ID must not be null");
-        }
-        this.repository.deleteMenuItem(itemId);
-    }
-
     public void saveVoucher(Voucher voucher) {
         if (voucher == null) {
             throw new IllegalArgumentException("Voucher must not be null");
@@ -183,6 +169,11 @@ public class DataStore {
     public void deleteVoucher(String code) {
         if (code == null || code.isBlank()) {
             return;
+        }
+        boolean usedByOrder = this.orders.stream()
+                .anyMatch(order -> order.getVoucher() != null && order.getVoucher().getCode().equalsIgnoreCase(code.trim()));
+        if (usedByOrder) {
+            throw new IllegalStateException("Voucher " + code.trim() + " has been used by an order and cannot be deleted");
         }
         this.repository.deleteVoucher(code.trim().toUpperCase());
         this.vouchers.removeIf(v -> v.getCode().equalsIgnoreCase(code.trim()));
@@ -325,12 +316,17 @@ public class DataStore {
     }
 
     public String nextMenuItemId() {
-        int max = this.restaurants.stream()
+        int maxInMenus = this.restaurants.stream()
                 .flatMap(restaurant -> restaurant.getMenu().getItems().stream())
                 .mapToInt(item -> numericSuffix(item.getItemId()))
                 .max()
                 .orElse(0);
-        return "ITEM_" + (max + 1);
+        int maxInOrders = this.orders.stream()
+                .flatMap(order -> order.getItems().stream())
+                .mapToInt(item -> numericSuffix(item.getMenuItem().getItemId()))
+                .max()
+                .orElse(0);
+        return "ITEM_" + (Math.max(maxInMenus, maxInOrders) + 1);
     }
 
     private static int numericSuffix(String id) {

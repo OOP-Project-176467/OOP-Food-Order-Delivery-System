@@ -50,8 +50,11 @@ public class MenuService {
         String validName = validateName(name);
         double price = parsePrice(priceText);
         MenuItem item = new MenuItem(this.dataStore.nextMenuItemId(), validName, normalize(description), price, available);
-        restaurant.getMenu().addItem(item);
-        this.dataStore.persistMenuItem(restaurant, item);
+        try {
+            this.dataStore.saveMenuItem(restaurant.getRestaurantId(), item);
+        } catch (ItemNotFoundException e) {
+            throw new IllegalArgumentException(e.getMessage(), e);
+        }
         return item;
     }
 
@@ -66,14 +69,13 @@ public class MenuService {
         item.setDescription(normalize(description));
         item.setPrice(price);
         item.setAvailable(available);
-        this.dataStore.persistMenuItem(restaurant, item);
+        this.dataStore.saveMenuItem(restaurant.getRestaurantId(), item);
         return item;
     }
 
     public void removeMenuItem(Restaurant restaurant, String itemId) throws ItemNotFoundException {
         requireRestaurant(restaurant);
-        restaurant.getMenu().removeItem(itemId);
-        this.dataStore.persistMenuItemDeletion(itemId);
+        this.dataStore.deleteMenuItem(restaurant.getRestaurantId(), itemId);
     }
 
     static String validateName(String name) throws InvalidInputException {
