@@ -9,6 +9,7 @@ import com.fooddelivery.exception.ItemNotFoundException;
 import com.fooddelivery.model.order.Cart;
 import com.fooddelivery.model.order.CartItem;
 import com.fooddelivery.model.order.Order;
+import com.fooddelivery.model.order.OrderStatus;
 import com.fooddelivery.model.payment.ExternalPaymentGateway;
 import com.fooddelivery.model.payment.IPaymentGateway;
 import com.fooddelivery.model.payment.Voucher;
@@ -313,7 +314,8 @@ public class CartCheckoutController {
         }
 
         String voucherToUse = resolveVoucherCodeForCheckout();
-        IPaymentGateway gateway = new ExternalPaymentGateway(gatewayName);
+        boolean isCod = GATEWAY_COD.equals(gatewayName);
+        IPaymentGateway gateway = isCod ? null : new ExternalPaymentGateway(gatewayName);
 
         try {
             List<Order> orders = this.orderService.checkoutOrders(
@@ -323,16 +325,15 @@ public class CartCheckoutController {
                     voucherToUse,
                     gateway
             );
-            session.setCurrentRestaurant(null);
-            clearAppliedVoucherState();
-
-            boolean allConfirmed = orders.stream()
-                    .allMatch(order -> Order.STATUS_CONFIRMED.equals(order.getStatus()));
-            if (allConfirmed) {
-                AlertHelper.showSuccess("Order Placed Successfully", buildConfirmationMessage(orders, gatewayName));
+            boolean checkoutSucceeded = isCod || orders.stream()
+                    .allMatch(order -> order.getStatus() == OrderStatus.CONFIRMED);
+            if (checkoutSucceeded) {
+                session.setCurrentRestaurant(null);
+                clearAppliedVoucherState();
+                AlertHelper.showSuccess("Order Placed Successfully", buildConfirmationMessage(orders, gatewayName, isCod));
                 SceneManager.switchScene(SceneManager.CUSTOMER_MAIN_VIEW, MainApp.APP_TITLE + " - Customer");
             } else {
-                AlertHelper.showWarning("Payment Incomplete", buildConfirmationMessage(orders, gatewayName));
+                AlertHelper.showWarning("Payment Incomplete", buildConfirmationMessage(orders, gatewayName, false));
                 refreshCartView();
             }
         } catch (EmptyCartException e) {
@@ -477,13 +478,14 @@ public class CartCheckoutController {
         }
     }
 
-    private static String buildConfirmationMessage(List<Order> orders, String gatewayName) {
+    private static String buildConfirmationMessage(List<Order> orders, String gatewayName, boolean isCod) {
+        String amountLabel = isCod ? "Amount Due (COD)" : "Total Paid";
         if (orders.size() == 1) {
             Order order = orders.get(0);
             return "Order ID: " + order.getOrderId()
                     + "\nRestaurant: " + order.getRestaurant().getName()
-                    + "\nPayment Gateway: " + gatewayName
-                    + "\nTotal Paid: " + FormatUtil.formatCurrency(order.getTotalAmount())
+                    + "\nPayment Method: " + gatewayName
+                    + "\n" + amountLabel + ": " + FormatUtil.formatCurrency(order.getTotalAmount())
                     + "\nStatus: " + order.getStatus();
         }
         StringBuilder builder = new StringBuilder();
@@ -496,8 +498,9 @@ public class CartCheckoutController {
                     .append(": ").append(FormatUtil.formatCurrency(order.getTotalAmount()))
                     .append(" (").append(order.getStatus()).append(")");
         }
-        builder.append("\n\nPayment Gateway: ").append(gatewayName)
-                .append("\nCombined Total: ").append(FormatUtil.formatCurrency(grandTotal));
+        builder.append("\n\nPayment Method: ").append(gatewayName)
+                .append("\nCombined ").append(isCod ? "Amount Due (COD)" : "Total").append(": ")
+                .append(FormatUtil.formatCurrency(grandTotal));
         return builder.toString();
     }
 }

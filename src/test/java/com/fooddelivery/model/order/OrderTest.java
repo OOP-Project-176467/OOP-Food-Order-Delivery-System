@@ -27,7 +27,7 @@ class OrderTest {
     @Test
     void testConstructor_NewOrder_ShouldBePendingWithTotal() {
         assertTrue(order.getOrderId().matches("ORD_\\d+"));
-        assertEquals(Order.STATUS_PENDING, order.getStatus());
+        assertEquals(OrderStatus.PENDING, order.getStatus());
         assertEquals(90000, order.getTotalAmount());
     }
 
@@ -83,54 +83,61 @@ class OrderTest {
 
     @Test
     void testUpdateStatus_FullFlow_ShouldReachDelivered() {
-        order.updateStatus(Order.STATUS_CONFIRMED);
-        order.updateStatus(Order.STATUS_PREPARING);
-        order.updateStatus(Order.STATUS_READY);
-        order.updateStatus(Order.STATUS_DELIVERING);
-        order.updateStatus(Order.STATUS_DELIVERED);
+        order.updateStatus(OrderStatus.CONFIRMED);
+        order.updateStatus(OrderStatus.PREPARING);
+        order.updateStatus(OrderStatus.READY);
+        order.updateStatus(OrderStatus.DELIVERING);
+        order.updateStatus(OrderStatus.DELIVERED);
 
-        assertEquals(Order.STATUS_DELIVERED, order.getStatus());
+        assertEquals(OrderStatus.DELIVERED, order.getStatus());
     }
 
     @Test
     void testUpdateStatus_SkipStep_ShouldThrowException() {
-        assertThrows(IllegalStateException.class, () -> order.updateStatus(Order.STATUS_DELIVERED));
-        assertEquals(Order.STATUS_PENDING, order.getStatus());
+        assertThrows(IllegalStateException.class, () -> order.updateStatus(OrderStatus.DELIVERED));
+        assertEquals(OrderStatus.PENDING, order.getStatus());
     }
 
     @Test
     void testUpdateStatus_CancelAfterDelivering_ShouldThrowException() {
-        order.updateStatus(Order.STATUS_CONFIRMED);
-        order.updateStatus(Order.STATUS_PREPARING);
-        order.updateStatus(Order.STATUS_READY);
-        order.updateStatus(Order.STATUS_DELIVERING);
+        order.updateStatus(OrderStatus.CONFIRMED);
+        order.updateStatus(OrderStatus.PREPARING);
+        order.updateStatus(OrderStatus.READY);
+        order.updateStatus(OrderStatus.DELIVERING);
 
-        assertThrows(IllegalStateException.class, () -> order.updateStatus(Order.STATUS_CANCELLED));
+        assertThrows(IllegalStateException.class, () -> order.updateStatus(OrderStatus.CANCELLED));
     }
 
     @Test
     void testUpdateStatus_PendingToPreparing_ShouldBeAllowedForCashOrders() {
-        order.updateStatus(Order.STATUS_PREPARING);
+        order.updateStatus(OrderStatus.PREPARING);
 
-        assertEquals(Order.STATUS_PREPARING, order.getStatus());
+        assertEquals(OrderStatus.PREPARING, order.getStatus());
     }
 
     @Test
     void testUpdateStatus_PreparingToDelivering_ShouldThrowBecauseNotReady() {
-        order.updateStatus(Order.STATUS_PREPARING);
+        order.updateStatus(OrderStatus.PREPARING);
 
-        assertThrows(IllegalStateException.class, () -> order.updateStatus(Order.STATUS_DELIVERING));
-        assertEquals(Order.STATUS_PREPARING, order.getStatus());
+        assertThrows(IllegalStateException.class, () -> order.updateStatus(OrderStatus.DELIVERING));
+        assertEquals(OrderStatus.PREPARING, order.getStatus());
     }
 
     @Test
     void testIsActive_DeliveredOrder_ShouldBeFalse() {
         assertTrue(order.isActive());
-        order.updateStatus(Order.STATUS_PREPARING);
-        order.updateStatus(Order.STATUS_READY);
-        order.updateStatus(Order.STATUS_DELIVERING);
-        order.updateStatus(Order.STATUS_DELIVERED);
+        order.updateStatus(OrderStatus.PREPARING);
+        order.updateStatus(OrderStatus.READY);
+        order.updateStatus(OrderStatus.DELIVERING);
+        order.updateStatus(OrderStatus.DELIVERED);
 
         assertFalse(order.isActive());
+    }
+
+    @Test
+    void testOrderStatus_FromString_ShouldParseCaseInsensitively() {
+        assertEquals(OrderStatus.PENDING, OrderStatus.fromString(null));
+        assertEquals(OrderStatus.DELIVERING, OrderStatus.fromString(" delivering "));
+        assertThrows(IllegalArgumentException.class, () -> OrderStatus.fromString("INVALID_STATE"));
     }
 }

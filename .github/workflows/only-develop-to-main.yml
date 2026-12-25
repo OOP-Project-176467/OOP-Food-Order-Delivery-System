@@ -1,0 +1,19 @@
+name: Enforce Merge From Develop
+
+on:
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  check-source-branch:
+    name: Check PR source branch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify source branch is develop
+        run: |
+          if [ "${{ github.head_ref }}" != "develop" ]; then
+            echo "::error::Only merge from develop to main (Current branch: ${{ github.head_ref }})."
+            exit 1
+          fi
+          echo "Valid: PR source branch is develop."

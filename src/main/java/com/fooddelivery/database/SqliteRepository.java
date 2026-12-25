@@ -3,7 +3,9 @@ package com.fooddelivery.database;
 import com.fooddelivery.exception.ItemNotFoundException;
 import com.fooddelivery.model.order.Order;
 import com.fooddelivery.model.order.OrderItem;
+import com.fooddelivery.model.order.OrderStatus;
 import com.fooddelivery.model.payment.Payment;
+import com.fooddelivery.model.payment.PaymentStatus;
 import com.fooddelivery.model.payment.Review;
 import com.fooddelivery.model.payment.Voucher;
 import com.fooddelivery.model.restaurant.MenuItem;
@@ -30,11 +32,6 @@ import java.util.Map;
  * JDBC repository responsible for persisting and loading domain entities in SQLite.
  */
 public class SqliteRepository {
-    private static final String TYPE_CUSTOMER = "CUSTOMER";
-    private static final String TYPE_STAFF = "RESTAURANT_STAFF";
-    private static final String TYPE_DRIVER = "DRIVER";
-    private static final String TYPE_ADMIN = "ADMIN";
-
     private final DatabaseManager databaseManager;
 
     public SqliteRepository(DatabaseManager databaseManager) {
@@ -86,7 +83,7 @@ public class SqliteRepository {
                 + "driver_available = ?, admin_level = ?, restaurant_id = ?, locked = ? WHERE user_id = ?";
         this.databaseManager.execute(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                ps.setString(1, resolveUserType(user));
+                ps.setString(1, user.getUserType());
                 ps.setString(2, user.getUserName());
                 ps.setString(3, user.getPasswordHash());
                 ps.setString(4, user.getEmail());
@@ -282,7 +279,7 @@ public class SqliteRepository {
                             restaurant,
                             rs.getString("delivery_address"),
                             items,
-                            rs.getString("status"),
+                            OrderStatus.fromString(rs.getString("status")),
                             voucher,
                             discountAmount,
                             paymentsByOrderId.get(orderId),
@@ -310,7 +307,7 @@ public class SqliteRepository {
                 ps.setString(3, order.getCustomer().getUserId());
                 ps.setString(4, order.getRestaurant().getRestaurantId());
                 ps.setString(5, order.getDeliveryAddress());
-                ps.setString(6, order.getStatus());
+                ps.setString(6, order.getStatus().name());
                 if (order.getVoucher() != null) {
                     ps.setString(7, order.getVoucher().getCode());
                 } else {
@@ -348,7 +345,7 @@ public class SqliteRepository {
         this.databaseManager.inTransaction(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(orderSql)) {
                 ps.setString(1, order.getDeliveryAddress());
-                ps.setString(2, order.getStatus());
+                ps.setString(2, order.getStatus().name());
                 if (order.getVoucher() != null) {
                     ps.setString(3, order.getVoucher().getCode());
                 } else {
@@ -419,7 +416,7 @@ public class SqliteRepository {
             ps.setString(2, orderId);
             ps.setDouble(3, payment.getAmount());
             ps.setString(4, payment.getPaymentDate().toString());
-            ps.setString(5, payment.getStatus());
+            ps.setString(5, payment.getStatus().name());
             ps.executeUpdate();
         }
     }
@@ -486,7 +483,7 @@ public class SqliteRepository {
                                 rs.getString("payment_id"),
                                 rs.getDouble("amount"),
                                 LocalDateTime.parse(rs.getString("payment_date")),
-                                rs.getString("status")
+                                PaymentStatus.fromString(rs.getString("status"))
                         )
                 );
             }
@@ -516,7 +513,7 @@ public class SqliteRepository {
 
     private void bindUserInsert(PreparedStatement ps, User user) throws SQLException {
         ps.setString(1, user.getUserId());
-        ps.setString(2, resolveUserType(user));
+        ps.setString(2, user.getUserType());
         ps.setString(3, user.getUserName());
         ps.setString(4, user.getPasswordHash());
         ps.setString(5, user.getEmail());
@@ -542,26 +539,10 @@ public class SqliteRepository {
             setNullableString(ps, startIndex + 6, staff.hasRestaurant() ? staff.getRestaurantId() : null);
         } else if (user instanceof Driver driver) {
             ps.setString(startIndex + 3, driver.getVehicleNumber());
-            ps.setInt(startIndex + 4, driver.getAvailable() ? 1 : 0);
+            ps.setInt(startIndex + 4, driver.isAvailable() ? 1 : 0);
         } else if (user instanceof Admin admin) {
             ps.setInt(startIndex + 5, admin.getAdminLevel());
         }
-    }
-
-    private String resolveUserType(User user) {
-        if (user instanceof Customer) {
-            return TYPE_CUSTOMER;
-        }
-        if (user instanceof RestaurantStaff) {
-            return TYPE_STAFF;
-        }
-        if (user instanceof Driver) {
-            return TYPE_DRIVER;
-        }
-        if (user instanceof Admin) {
-            return TYPE_ADMIN;
-        }
-        throw new IllegalArgumentException("Unsupported user type: " + user.getClass().getName());
     }
 
     private User mapUser(ResultSet rs) throws SQLException {
@@ -582,9 +563,9 @@ public class SqliteRepository {
         String phone = rs.getString("phone");
 
         switch (userType) {
-            case TYPE_CUSTOMER:
+            case User.TYPE_CUSTOMER:
                 return new Customer(userId, username, passwordHash, email, phone, rs.getString("delivery_address"));
-            case TYPE_STAFF:
+            case User.TYPE_STAFF:
                 return new RestaurantStaff(
                         userId,
                         rs.getString("staff_id"),
@@ -594,7 +575,7 @@ public class SqliteRepository {
                         phone,
                         rs.getString("staff_role")
                 );
-            case TYPE_DRIVER:
+            case User.TYPE_DRIVER:
                 return new Driver(
                         userId,
                         username,
@@ -604,7 +585,7 @@ public class SqliteRepository {
                         rs.getString("vehicle_number"),
                         rs.getInt("driver_available") != 0
                 );
-            case TYPE_ADMIN:
+            case User.TYPE_ADMIN:
                 return new Admin(userId, username, passwordHash, email, phone, rs.getInt("admin_level"));
             default:
                 throw new IllegalStateException("Unknown user_type in database: " + userType);

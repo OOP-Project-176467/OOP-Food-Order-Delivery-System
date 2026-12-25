@@ -10,6 +10,7 @@ import com.fooddelivery.model.order.Cart;
 import com.fooddelivery.model.order.CartItem;
 import com.fooddelivery.model.order.Order;
 import com.fooddelivery.model.order.OrderItem;
+import com.fooddelivery.model.order.OrderStatus;
 import com.fooddelivery.model.payment.IPaymentGateway;
 import com.fooddelivery.model.payment.Payment;
 import com.fooddelivery.model.payment.Review;
@@ -23,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 public class OrderService {
@@ -183,10 +185,17 @@ public class OrderService {
         if (validatedVoucher != null) {
             applyVoucher(order, validatedVoucher.getCode());
         }
-        payOrder(order, gateway);
+        if (gateway != null) {
+            payOrder(order, gateway);
+        }
         return order;
     }
 
+    /**
+     * Splits a cart into one order per restaurant and processes payment.
+     * Pass {@code gateway == null} for Cash on Delivery (orders remain {@link OrderStatus#PENDING}
+     * with no online payment record so drivers know to collect cash).
+     */
     public List<Order> checkoutOrders(
             Customer customer,
             Cart cart,
@@ -232,6 +241,7 @@ public class OrderService {
         }
 
         List<Order> createdOrders = new ArrayList<>();
+        boolean allOnlinePaymentsSucceeded = true;
         for (Map.Entry<Restaurant, List<CartItem>> entry : grouped.entrySet()) {
             Restaurant store = entry.getKey();
             Cart storeCart = new Cart();
@@ -243,14 +253,18 @@ public class OrderService {
                 }
             }
             Order order = placeOrder(customer, store, storeCart, deliveryAddress);
-            if (validatedVoucher != null && store == voucherTarget) {
+            if (validatedVoucher != null && Objects.equals(store, voucherTarget)) {
                 applyVoucher(order, validatedVoucher.getCode());
             }
-            payOrder(order, gateway);
+            if (gateway != null && !payOrder(order, gateway)) {
+                allOnlinePaymentsSucceeded = false;
+            }
             createdOrders.add(order);
         }
 
-        cart.clear();
+        if (gateway == null || allOnlinePaymentsSucceeded) {
+            cart.clear();
+        }
         return createdOrders;
     }
 
@@ -270,20 +284,20 @@ public class OrderService {
 
     public boolean payOrder(Order order, IPaymentGateway gateway) {
         requireOrder(order);
-        if (!Order.STATUS_PENDING.equals(order.getStatus())) {
+        if (order.getStatus() != OrderStatus.PENDING) {
             throw new IllegalStateException("Only pending orders can be paid");
         }
         Payment payment = new Payment(order.getTotalAmount());
         order.setPayment(payment);
         boolean success = payment.makePayment(gateway);
         if (success) {
-            order.updateStatus(Order.STATUS_CONFIRMED);
+            order.updateStatus(OrderStatus.CONFIRMED);
         }
         this.dataStore.updateOrder(order);
         return success;
     }
 
-    public void updateOrderStatus(Order order, String newStatus) {
+    public void updateOrderStatus(Order order, OrderStatus newStatus) {
         requireOrder(order);
         order.updateStatus(newStatus);
         this.dataStore.updateOrder(order);
@@ -301,7 +315,7 @@ public class OrderService {
 
     public Review submitReview(Order order, int rating, String comment) {
         requireOrder(order);
-        if (!Order.STATUS_DELIVERED.equals(order.getStatus())) {
+        if (order.getStatus() != OrderStatus.DELIVERED) {
             throw new IllegalStateException("Only delivered orders can be reviewed");
         }
         if (order.getReview() != null) {
@@ -369,8 +383,7 @@ public class OrderService {
     }
 
     public static boolean isNewOrder(Order order) {
-        return order != null
-                && (Order.STATUS_PENDING.equals(order.getStatus()) || Order.STATUS_CONFIRMED.equals(order.getStatus()));
+        return order != null && order.getStatus().isNew();
     }
 
     public static boolean matchesFilter(Order order, String filter) {
@@ -380,17 +393,13 @@ public class OrderService {
         if (filter == null || FILTER_ALL.equals(filter)) {
             return true;
         }
-        switch (filter) {
-            case FILTER_NEW:
-                return isNewOrder(order);
-            case FILTER_PREPARING:
-                return Order.STATUS_PREPARING.equals(order.getStatus());
-            case FILTER_DONE:
-                return !order.isActive();
-            case FILTER_ACTIVE:
-            default:
-                return order.isActive();
-        }
+        return switch (filter) {
+            case FILTER_NEW -> isNewOrder(order);
+            case FILTER_PREPARING -> order.getStatus() == OrderStatus.PREPARING;
+            case FILTER_DONE -> !order.isActive();
+            case FILTER_ACTIVE -> order.isActive();
+            default -> order.isActive();
+        };
     }
 
     // ---------------------------------------------------------------- Restaurant staff workflow
@@ -398,33 +407,33 @@ public class OrderService {
     /** Restaurant accepts a new order and starts cooking (PENDING/CONFIRMED -> PREPARING). */
     public void acceptOrder(Order order) throws InvalidOperationException {
         requireOrder(order);
-        if (!Order.STATUS_PENDING.equals(order.getStatus()) && !Order.STATUS_CONFIRMED.equals(order.getStatus())) {
+        if (!order.getStatus().isNew()) {
             throw new InvalidOperationException("Only new orders can be accepted (current status: "
                     + order.getStatus() + ")");
         }
-        order.updateStatus(Order.STATUS_PREPARING);
+        order.updateStatus(OrderStatus.PREPARING);
         this.dataStore.updateOrder(order);
     }
 
     /** Food is cooked and waits for a driver (PREPARING -> READY). */
     public void markOrderReady(Order order) throws InvalidOperationException {
         requireOrder(order);
-        if (!Order.STATUS_PREPARING.equals(order.getStatus())) {
+        if (order.getStatus() != OrderStatus.PREPARING) {
             throw new InvalidOperationException("Only orders being prepared can be marked as ready (current status: "
                     + order.getStatus() + ")");
         }
-        order.updateStatus(Order.STATUS_READY);
+        order.updateStatus(OrderStatus.READY);
         this.dataStore.updateOrder(order);
     }
 
     /** Restaurant rejects an order that has not been started yet (PENDING/CONFIRMED -> CANCELLED). */
     public void rejectOrder(Order order) throws InvalidOperationException {
         requireOrder(order);
-        if (!Order.STATUS_PENDING.equals(order.getStatus()) && !Order.STATUS_CONFIRMED.equals(order.getStatus())) {
+        if (!order.getStatus().isNew()) {
             throw new InvalidOperationException("Only new orders can be rejected (current status: "
                     + order.getStatus() + ")");
         }
-        order.updateStatus(Order.STATUS_CANCELLED);
+        order.updateStatus(OrderStatus.CANCELLED);
         this.dataStore.updateOrder(order);
     }
 
@@ -442,7 +451,7 @@ public class OrderService {
     public Order getCurrentDelivery(Driver driver) {
         requireDriver(driver);
         return this.dataStore.findOrdersByDriver(driver).stream()
-                .filter(order -> Order.STATUS_DELIVERING.equals(order.getStatus()))
+                .filter(order -> order.getStatus() == OrderStatus.DELIVERING)
                 .findFirst()
                 .orElse(null);
     }
@@ -451,13 +460,13 @@ public class OrderService {
     public void deliverOrder(Driver driver, Order order) throws InvalidOperationException {
         requireDriver(driver);
         requireOrder(order);
-        if (!driver.getAvailable()) {
+        if (!driver.isAvailable()) {
             throw new InvalidOperationException("Turn on \"Available\" before accepting an order");
         }
         if (getCurrentDelivery(driver) != null) {
             throw new InvalidOperationException("You are already delivering another order");
         }
-        if (!Order.STATUS_READY.equals(order.getStatus())) {
+        if (order.getStatus() != OrderStatus.READY) {
             throw new InvalidOperationException("Order " + order.getOrderId() + " is not ready for pickup (current status: "
                     + order.getStatus() + ")");
         }
@@ -465,7 +474,7 @@ public class OrderService {
             throw new InvalidOperationException("Order " + order.getOrderId() + " has already been taken by another driver");
         }
         order.setDriver(driver);
-        order.updateStatus(Order.STATUS_DELIVERING);
+        order.updateStatus(OrderStatus.DELIVERING);
         driver.setAvailable(false);
         this.dataStore.updateOrder(order);
         this.dataStore.updateUser(driver);
@@ -475,14 +484,14 @@ public class OrderService {
     public void completeDelivery(Driver driver, Order order) throws InvalidOperationException {
         requireDriver(driver);
         requireOrder(order);
-        if (order.getDriver() != driver) {
+        if (!Objects.equals(order.getDriver(), driver)) {
             throw new InvalidOperationException("Order " + order.getOrderId() + " is not assigned to you");
         }
-        if (!Order.STATUS_DELIVERING.equals(order.getStatus())) {
+        if (order.getStatus() != OrderStatus.DELIVERING) {
             throw new InvalidOperationException("Order " + order.getOrderId() + " is not being delivered (current status: "
                     + order.getStatus() + ")");
         }
-        order.updateStatus(Order.STATUS_DELIVERED);
+        order.updateStatus(OrderStatus.DELIVERED);
         driver.setAvailable(true);
         this.dataStore.updateOrder(order);
         this.dataStore.updateUser(driver);

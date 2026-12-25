@@ -2,7 +2,6 @@ package com.fooddelivery.service;
 
 import com.fooddelivery.model.order.Cart;
 import com.fooddelivery.model.restaurant.Restaurant;
-import com.fooddelivery.model.user.Customer;
 import com.fooddelivery.model.user.User;
 
 public class AppSession {
@@ -27,7 +26,7 @@ public class AppSession {
             throw new IllegalArgumentException("User must not be null");
         }
         this.currentUser = user;
-        this.currentCart = (user instanceof Customer) ? new Cart() : null;
+        this.currentCart = user.canHaveCart() ? new Cart() : null;
         this.currentRestaurant = null;
     }
 

@@ -6,6 +6,7 @@ import com.fooddelivery.exception.AuthenticationException;
 import com.fooddelivery.exception.ItemNotFoundException;
 import com.fooddelivery.exception.UserAlreadyExistsException;
 import com.fooddelivery.model.order.Order;
+import com.fooddelivery.model.order.OrderStatus;
 import com.fooddelivery.model.payment.Voucher;
 import com.fooddelivery.model.restaurant.Menu;
 import com.fooddelivery.model.restaurant.MenuItem;
@@ -16,11 +17,12 @@ import com.fooddelivery.model.user.Driver;
 import com.fooddelivery.model.user.RestaurantStaff;
 import com.fooddelivery.model.user.User;
 import com.fooddelivery.util.PasswordUtil;
-import javafx.collections.FXCollections;
-import javafx.collections.ObservableList;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -32,10 +34,10 @@ public class DataStore {
     private final DatabaseManager databaseManager;
     private final SqliteRepository repository;
 
-    private final ObservableList<User> users = FXCollections.observableArrayList();
-    private final ObservableList<Restaurant> restaurants = FXCollections.observableArrayList();
-    private final ObservableList<Order> orders = FXCollections.observableArrayList();
-    private final ObservableList<Voucher> vouchers = FXCollections.observableArrayList();
+    private final List<User> users = new ArrayList<>();
+    private final List<Restaurant> restaurants = new ArrayList<>();
+    private final List<Order> orders = new ArrayList<>();
+    private final List<Voucher> vouchers = new ArrayList<>();
 
     DataStore() {
         this(DatabaseManager.inMemory());
@@ -65,10 +67,10 @@ public class DataStore {
         return this.databaseManager;
     }
 
-    public ObservableList<User> getUsers() { return this.users; }
-    public ObservableList<Restaurant> getRestaurants() { return this.restaurants; }
-    public ObservableList<Order> getOrders() { return this.orders; }
-    public ObservableList<Voucher> getVouchers() { return this.vouchers; }
+    public List<User> getUsers() { return Collections.unmodifiableList(this.users); }
+    public List<Restaurant> getRestaurants() { return Collections.unmodifiableList(this.restaurants); }
+    public List<Order> getOrders() { return Collections.unmodifiableList(this.orders); }
+    public List<Voucher> getVouchers() { return Collections.unmodifiableList(this.vouchers); }
 
     public synchronized void reloadFromDatabase() {
         List<User> loadedUsers = this.repository.loadUsers();
@@ -76,10 +78,14 @@ public class DataStore {
         List<Voucher> loadedVouchers = this.repository.loadVouchers();
         List<Order> loadedOrders = this.repository.loadOrders(loadedUsers, loadedRestaurants, loadedVouchers);
 
-        this.users.setAll(loadedUsers);
-        this.restaurants.setAll(loadedRestaurants);
-        this.vouchers.setAll(loadedVouchers);
-        this.orders.setAll(loadedOrders);
+        this.users.clear();
+        this.users.addAll(loadedUsers);
+        this.restaurants.clear();
+        this.restaurants.addAll(loadedRestaurants);
+        this.vouchers.clear();
+        this.vouchers.addAll(loadedVouchers);
+        this.orders.clear();
+        this.orders.addAll(loadedOrders);
     }
 
     public Optional<User> findUserByUsername(String username) {
@@ -196,7 +202,7 @@ public class DataStore {
         return this.orders.stream()
                 .filter(order -> excludeOrderId == null || !excludeOrderId.equals(order.getOrderId()))
                 .filter(order -> order.getCustomer().getUserId().equals(customer.getUserId()))
-                .filter(order -> !Order.STATUS_CANCELLED.equals(order.getStatus()))
+                .filter(order -> order.getStatus() != OrderStatus.CANCELLED)
                 .anyMatch(order -> order.getVoucher() != null
                         && order.getVoucher().getCode().equalsIgnoreCase(targetCode));
     }
@@ -258,8 +264,11 @@ public class DataStore {
     }
 
     public List<Order> findOrdersByRestaurant(Restaurant restaurant) {
+        if (restaurant == null) {
+            return List.of();
+        }
         return this.orders.stream()
-                .filter(order -> order.getRestaurant() == restaurant)
+                .filter(order -> Objects.equals(order.getRestaurant(), restaurant))
                 .collect(Collectors.toList());
     }
 
@@ -276,27 +285,37 @@ public class DataStore {
     }
 
     public List<Order> findOrdersByDriver(Driver driver) {
+        if (driver == null) {
+            return List.of();
+        }
         return this.orders.stream()
-                .filter(order -> order.getDriver() == driver)
+                .filter(order -> Objects.equals(order.getDriver(), driver))
                 .collect(Collectors.toList());
     }
 
     public List<Order> findOrdersWaitingForDriver() {
         return this.orders.stream()
-                .filter(order -> Order.STATUS_READY.equals(order.getStatus()) && order.getDriver() == null)
+                .filter(order -> order.getStatus() == OrderStatus.READY && order.getDriver() == null)
                 .collect(Collectors.toList());
     }
 
     public boolean hasActiveOrders(User user) {
+        if (user == null) {
+            return false;
+        }
         return this.orders.stream()
                 .filter(Order::isActive)
-                .anyMatch(order -> order.getCustomer() == user || order.getDriver() == user);
+                .anyMatch(order -> Objects.equals(order.getCustomer(), user)
+                        || Objects.equals(order.getDriver(), user));
     }
 
     public boolean hasActiveOrders(Restaurant restaurant) {
+        if (restaurant == null) {
+            return false;
+        }
         return this.orders.stream()
                 .filter(Order::isActive)
-                .anyMatch(order -> order.getRestaurant() == restaurant);
+                .anyMatch(order -> Objects.equals(order.getRestaurant(), restaurant));
     }
 
     public void removeUser(User user) {
@@ -305,9 +324,9 @@ public class DataStore {
         }
         this.repository.deleteUser(user);
         this.users.remove(user);
-        this.orders.removeIf(order -> order.getCustomer() == user);
+        this.orders.removeIf(order -> Objects.equals(order.getCustomer(), user));
         this.orders.stream()
-                .filter(order -> order.getDriver() == user)
+                .filter(order -> Objects.equals(order.getDriver(), user))
                 .forEach(order -> order.setDriver(null));
     }
 
@@ -327,7 +346,7 @@ public class DataStore {
             return;
         }
         this.repository.deleteRestaurant(restaurant.getRestaurantId());
-        this.orders.removeIf(order -> order.getRestaurant() == restaurant);
+        this.orders.removeIf(order -> Objects.equals(order.getRestaurant(), restaurant));
         if (this.restaurants.remove(restaurant)) {
             this.users.stream()
                     .filter(user -> user instanceof RestaurantStaff)

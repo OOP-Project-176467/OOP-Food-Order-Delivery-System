@@ -19,7 +19,7 @@ class PaymentTest {
 
         assertTrue(payment.makePayment(gateway));
         assertEquals("PAY_1", payment.getPaymentId());
-        assertEquals(Payment.STATUS_COMPLETED, payment.getStatus());
+        assertEquals(PaymentStatus.COMPLETED, payment.getStatus());
         assertNotNull(payment.getPaymentDate());
     }
 
@@ -31,7 +31,7 @@ class PaymentTest {
 
         assertTrue(payment.makePayment(gateway));
         assertEquals("PAY_1", payment.getPaymentId());
-        assertEquals(Payment.STATUS_COMPLETED, payment.getStatus());
+        assertEquals(PaymentStatus.COMPLETED, payment.getStatus());
         assertNotNull(payment.getPaymentDate());
     }
 
@@ -41,7 +41,7 @@ class PaymentTest {
         IPaymentGateway failingGateway = amount -> false;
 
         assertFalse(payment.makePayment(failingGateway));
-        assertEquals(Payment.STATUS_FAILED, payment.getStatus());
+        assertEquals(PaymentStatus.FAILED, payment.getStatus());
     }
 
     @Test
@@ -50,7 +50,7 @@ class PaymentTest {
         IPaymentGateway gateway = new ExternalPaymentGateway();
 
         assertTrue(payment.makePayment(gateway));
-        assertEquals(Payment.STATUS_COMPLETED, payment.getStatus());
+        assertEquals(PaymentStatus.COMPLETED, payment.getStatus());
     }
 
     @Test
@@ -58,7 +58,7 @@ class PaymentTest {
         Payment payment = new Payment(50000);
 
         assertThrows(IllegalArgumentException.class, () -> payment.makePayment(null));
-        assertEquals(Payment.STATUS_FAILED, payment.getStatus());
+        assertEquals(PaymentStatus.FAILED, payment.getStatus());
     }
 
     @Test

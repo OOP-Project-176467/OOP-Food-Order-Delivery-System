@@ -2,11 +2,7 @@ package com.fooddelivery.model.user;
 
 public class Driver extends User {
     private String vehicleNumber;
-    private boolean isAvailable = false;
-
-    public String getRole() {
-        return "Driver";
-    }
+    private boolean available = false;
 
     Driver() {
         super();
@@ -15,19 +11,29 @@ public class Driver extends User {
 
     public Driver(String username, String passwordHash, String email, String phone, String vehicleNumber) {
         super(username, passwordHash, email, phone);
-        this.vehicleNumber = vehicleNumber;
+        this.vehicleNumber = vehicleNumber == null ? "" : vehicleNumber;
     }
 
     public Driver(String userId, String username, String passwordHash, String email, String phone,
-                  String vehicleNumber, boolean isAvailable) {
+                  String vehicleNumber, boolean available) {
         super(userId, username, passwordHash, email, phone);
-        this.vehicleNumber = vehicleNumber;
-        this.isAvailable = isAvailable;
+        this.vehicleNumber = vehicleNumber == null ? "" : vehicleNumber;
+        this.available = available;
+    }
+
+    @Override
+    public String getRole() {
+        return "Driver";
+    }
+
+    @Override
+    public String getUserType() {
+        return TYPE_DRIVER;
     }
 
     public String getVehicleNumber() { return this.vehicleNumber; }
-    public void setVehicleNumber(String vehicleNumber) { this.vehicleNumber = vehicleNumber; }
+    public void setVehicleNumber(String vehicleNumber) { this.vehicleNumber = vehicleNumber == null ? "" : vehicleNumber; }
 
-    public boolean getAvailable() { return this.isAvailable; }
-    public void setAvailable(boolean isAvailable) { this.isAvailable = isAvailable; }
+    public boolean isAvailable() { return this.available; }
+    public void setAvailable(boolean available) { this.available = available; }
 }

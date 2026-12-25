@@ -2,8 +2,9 @@ package com.fooddelivery.database;
 
 import com.fooddelivery.model.order.Cart;
 import com.fooddelivery.model.order.Order;
+import com.fooddelivery.model.order.OrderStatus;
 import com.fooddelivery.model.payment.ExternalPaymentGateway;
-import com.fooddelivery.model.payment.Payment;
+import com.fooddelivery.model.payment.PaymentStatus;
 import com.fooddelivery.model.payment.Review;
 import com.fooddelivery.model.payment.Voucher;
 import com.fooddelivery.model.restaurant.MenuItem;
@@ -71,7 +72,7 @@ class SqlitePersistenceTest {
 
         Driver loadedDriver = assertInstanceOf(Driver.class, restartedSession.authenticate("bob_drv", "bob123"));
         assertEquals("29B-54321", loadedDriver.getVehicleNumber());
-        assertTrue(loadedDriver.getAvailable());
+        assertTrue(loadedDriver.isAvailable());
 
         RestaurantStaff loadedStaff = assertInstanceOf(RestaurantStaff.class, restartedSession.authenticate("chef_01", "chef123"));
         assertEquals(newStaff.getStaffId(), loadedStaff.getStaffId());
@@ -96,10 +97,10 @@ class SqlitePersistenceTest {
         Order created = firstService.placeOrder(customer, restaurant, cart, "77 Tran Dai Nghia");
         firstService.applyVoucher(created, "WELCOME10");
         firstService.payOrder(created, new ExternalPaymentGateway("VNPay"));
-        firstService.updateOrderStatus(created, Order.STATUS_PREPARING);
-        firstService.updateOrderStatus(created, Order.STATUS_READY);
-        firstService.updateOrderStatus(created, Order.STATUS_DELIVERING);
-        firstService.updateOrderStatus(created, Order.STATUS_DELIVERED);
+        firstService.updateOrderStatus(created, OrderStatus.PREPARING);
+        firstService.updateOrderStatus(created, OrderStatus.READY);
+        firstService.updateOrderStatus(created, OrderStatus.DELIVERING);
+        firstService.updateOrderStatus(created, OrderStatus.DELIVERED);
         Review review = firstService.submitReview(created, 5, "Fast delivery and hot broth");
 
         DataStore restartedSession = new DataStore(DatabaseManager.forFile(dbFile));
@@ -110,14 +111,14 @@ class SqlitePersistenceTest {
         assertEquals(customer.getUserId(), reloaded.getCustomer().getUserId());
         assertEquals("RES_1", reloaded.getRestaurant().getRestaurantId());
         assertEquals("77 Tran Dai Nghia", reloaded.getDeliveryAddress());
-        assertEquals(Order.STATUS_DELIVERED, reloaded.getStatus());
+        assertEquals(OrderStatus.DELIVERED, reloaded.getStatus());
         assertEquals(2, reloaded.getItems().size());
         assertNotNull(reloaded.getVoucher());
         assertEquals("WELCOME10", reloaded.getVoucher().getCode());
         assertEquals(10000, reloaded.getDiscount());
         assertEquals(85000, reloaded.getTotalAmount());
         assertNotNull(reloaded.getPayment());
-        assertEquals(Payment.STATUS_COMPLETED, reloaded.getPayment().getStatus());
+        assertEquals(PaymentStatus.COMPLETED, reloaded.getPayment().getStatus());
         assertEquals(85000, reloaded.getPayment().getAmount());
         assertNotNull(reloaded.getReview());
         assertEquals(review.getReviewId(), reloaded.getReview().getReviewId());
@@ -236,5 +237,31 @@ class SqlitePersistenceTest {
         assertNull(reloadedAfterDelete.getVoucher());
         assertEquals(10000, reloadedAfterDelete.getDiscount());
         assertEquals(80000, reloadedAfterDelete.getTotalAmount());
+    }
+
+    @Test
+    void testEntityEquality_AfterReloadFromDatabase_ShouldStillMatchOrdersByRestaurantAndDriver() throws Exception {
+        Path dbFile = tempDir.resolve("reload_eq.db");
+        DataStore store = new DataStore(DatabaseManager.forFile(dbFile));
+        OrderService service = new OrderService(store);
+
+        Customer customer = (Customer) store.authenticate("customer", DataStore.DEFAULT_PASSWORD);
+        Driver driver = (Driver) store.authenticate("driver", DataStore.DEFAULT_PASSWORD);
+        Restaurant restaurant = store.findRestaurantById("RES_1").orElseThrow();
+        Cart cart = new Cart();
+        cart.addItem(restaurant.getMenu().findItem("ITEM_1"), 1);
+        Order order = service.placeOrder(customer, restaurant, cart, null);
+        service.acceptOrder(order);
+        service.markOrderReady(order);
+        service.setDriverAvailability(driver, true);
+        service.deliverOrder(driver, order);
+
+        // Reload creates fresh entity instances; lookups using previously held references must still work.
+        store.reloadFromDatabase();
+
+        assertEquals(1, store.findOrdersByRestaurant(restaurant).size());
+        assertEquals(1, store.findOrdersByDriver(driver).size());
+        assertTrue(store.hasActiveOrders(driver));
+        assertTrue(store.hasActiveOrders(restaurant));
     }
 }

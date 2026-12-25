@@ -3,7 +3,7 @@ package com.fooddelivery.controller;
 import com.fooddelivery.MainApp;
 import com.fooddelivery.exception.InvalidOperationException;
 import com.fooddelivery.model.order.Order;
-import com.fooddelivery.model.payment.Payment;
+import com.fooddelivery.model.payment.PaymentStatus;
 import com.fooddelivery.model.user.Driver;
 import com.fooddelivery.model.user.User;
 import com.fooddelivery.service.AppSession;
@@ -100,7 +100,7 @@ public class DriverController {
         historyIdColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getOrderId()));
         historyRestaurantColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getRestaurant().getName()));
         historyCustomerColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getCustomer().getUserName()));
-        historyStatusColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getStatus()));
+        historyStatusColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getStatus().name()));
         historyStatusColumn.setCellFactory(column -> new StatusBadge.Cell<>());
     }
 
@@ -137,7 +137,7 @@ public class DriverController {
         deliveryCustomerLabel.setText(order.getCustomer().getUserName() + " • " + order.getCustomer().getPhone());
         deliveryAddressLabel.setText(order.getDeliveryAddress());
         boolean paid = order.getPayment() != null
-                && Payment.STATUS_COMPLETED.equals(order.getPayment().getStatus());
+                && order.getPayment().getStatus() == PaymentStatus.COMPLETED;
         deliveryCollectLabel.setText(paid
                 ? "Already paid online"
                 : FormatUtil.formatCurrency(order.getTotalAmount()) + " (cash)");
@@ -148,8 +148,8 @@ public class DriverController {
 
     private void updateAvailabilityToggle() {
         boolean busy = orderService.getCurrentDelivery(driver) != null;
-        availabilityToggle.setSelected(driver.getAvailable());
-        availabilityToggle.setText(busy ? "Busy — delivering" : (driver.getAvailable() ? "Available" : "Offline"));
+        availabilityToggle.setSelected(driver.isAvailable());
+        availabilityToggle.setText(busy ? "Busy — delivering" : (driver.isAvailable() ? "Available" : "Offline"));
     }
 
     private void updateButtons() {
@@ -176,7 +176,7 @@ public class DriverController {
             AlertHelper.showWarning("No Order Selected", "Please select an order to deliver.");
             return;
         }
-        if (!driver.getAvailable()) {
+        if (!driver.isAvailable()) {
             boolean goOnline = AlertHelper.showConfirmation("You Are Offline",
                     "You must be available to accept orders. Go online and accept " + order.getOrderId() + "?");
             if (!goOnline) {

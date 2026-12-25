@@ -2,37 +2,33 @@ package com.fooddelivery.model.user;
 
 public class RestaurantStaff extends User {
     private static int staffCount = 0;
-    private String staffId;
+
+    private final String staffId;
     private String role;
     private String restaurantId;
 
-    public String getRole() {
-        return "Restaurant " + this.role;
-    }
-
     RestaurantStaff() {
         super();
+        this.staffId = nextStaffId();
         this.role = "Staff Not Modified";
     }
 
     public RestaurantStaff(String username, String passwordHash, String email, String phone, String role) {
         super(username, passwordHash, email, phone);
-        ++staffCount;
-        this.staffId = "STAFF_" + staffCount;
-        this.role = role;
+        this.staffId = nextStaffId();
+        this.role = role == null ? "" : role;
     }
 
     public RestaurantStaff(String userId, String staffId, String username, String passwordHash,
                            String email, String phone, String role) {
         super(userId, username, passwordHash, email, phone);
         if (staffId == null || staffId.isBlank()) {
-            ++staffCount;
-            this.staffId = "STAFF_" + staffCount;
+            this.staffId = nextStaffId();
         } else {
             this.staffId = staffId;
-            staffCount = Math.max(staffCount, extractNumericSuffix(staffId, "STAFF_"));
+            syncStaffCount(staffId);
         }
-        this.role = role;
+        this.role = role == null ? "" : role;
     }
 
     public RestaurantStaff(String username, String passwordHash, String email, String phone, String role,
@@ -41,11 +37,29 @@ public class RestaurantStaff extends User {
         this.restaurantId = restaurantId;
     }
 
-    public int getStaffCount() { return staffCount; }
+    private static synchronized String nextStaffId() {
+        return "STAFF_" + (++staffCount);
+    }
+
+    private static synchronized void syncStaffCount(String staffId) {
+        staffCount = Math.max(staffCount, extractNumericSuffix(staffId, "STAFF_"));
+    }
+
+    @Override
+    public String getRole() {
+        return "Restaurant " + this.role;
+    }
+
+    @Override
+    public String getUserType() {
+        return TYPE_STAFF;
+    }
+
+    public static synchronized int getStaffCount() { return staffCount; }
     public String getStaffId() { return this.staffId; }
     public String getStaffRole() { return this.role; }
 
-    public void setRole(String role) { this.role = role; }
+    public void setRole(String role) { this.role = role == null ? "" : role; }
 
     public String getRestaurantId() { return this.restaurantId; }
     public void setRestaurantId(String restaurantId) { this.restaurantId = restaurantId; }

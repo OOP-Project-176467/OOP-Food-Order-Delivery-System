@@ -3,10 +3,6 @@ package com.fooddelivery.controller;
 import com.fooddelivery.exception.AuthenticationException;
 import com.fooddelivery.exception.InvalidInputException;
 import com.fooddelivery.exception.UserAlreadyExistsException;
-import com.fooddelivery.model.user.Admin;
-import com.fooddelivery.model.user.Customer;
-import com.fooddelivery.model.user.Driver;
-import com.fooddelivery.model.user.RestaurantStaff;
 import com.fooddelivery.model.user.User;
 import com.fooddelivery.service.AppSession;
 import com.fooddelivery.service.AuthService;
@@ -137,19 +133,16 @@ public class AuthController {
     }
 
     static String getHomeView(User user) {
-        if (user instanceof Customer) {
-            return SceneManager.CUSTOMER_MAIN_VIEW;
+        if (user == null) {
+            throw new IllegalArgumentException("User must not be null");
         }
-        if (user instanceof RestaurantStaff) {
-            return SceneManager.STAFF_VIEW;
-        }
-        if (user instanceof Driver) {
-            return SceneManager.DRIVER_VIEW;
-        }
-        if (user instanceof Admin) {
-            return SceneManager.ADMIN_VIEW;
-        }
-        throw new IllegalArgumentException("Unsupported user type: " + user.getClass().getSimpleName());
+        return switch (user.getUserType()) {
+            case User.TYPE_CUSTOMER -> SceneManager.CUSTOMER_MAIN_VIEW;
+            case User.TYPE_STAFF -> SceneManager.STAFF_VIEW;
+            case User.TYPE_DRIVER -> SceneManager.DRIVER_VIEW;
+            case User.TYPE_ADMIN -> SceneManager.ADMIN_VIEW;
+            default -> throw new IllegalArgumentException("Unsupported user type: " + user.getClass().getSimpleName());
+        };
     }
 
     @FXML

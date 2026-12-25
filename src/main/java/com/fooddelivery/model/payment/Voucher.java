@@ -1,6 +1,7 @@
 package com.fooddelivery.model.payment;
 
 import java.time.LocalDate;
+import java.util.Objects;
 
 public class Voucher {
     private String code;
@@ -57,6 +58,22 @@ public class Voucher {
             throw new IllegalArgumentException("Expiry date must not be null.");
         }
         this.expiryDate = expiryDate;
+    }
+
+    @Override
+    public boolean equals(Object obj) {
+        if (this == obj) {
+            return true;
+        }
+        if (!(obj instanceof Voucher other)) {
+            return false;
+        }
+        return Objects.equals(this.code, other.code);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(this.code);
     }
 
     @Override

@@ -24,6 +24,7 @@ import javafx.scene.control.TextField;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 /**
  * Controller for AdminView.fxml: managing user accounts (lock/unlock/delete) and restaurants (add/delete).
@@ -99,7 +100,7 @@ public class AdminController {
         usersTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         userIdColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getUserId()));
         usernameColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getUserName()
-                + (c.getValue() == admin ? " (you)" : "")));
+                + (Objects.equals(c.getValue(), admin) ? " (you)" : "")));
         roleColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getRole()));
         emailColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getEmail()));
         phoneColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getPhone()));
