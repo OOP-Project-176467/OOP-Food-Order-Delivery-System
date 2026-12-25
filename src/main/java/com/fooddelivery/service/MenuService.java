@@ -11,11 +11,18 @@ import com.fooddelivery.model.user.RestaurantStaff;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * Restaurant and menu operations: browsing/searching menus for customers and managing menus for staff.
  */
 public class MenuService {
+    /** Thousands grouped by one separator, with an optional decimal part after the other: 45.000 / 1,250,000.50 */
+    private static final Pattern GROUPED_PRICE =
+            Pattern.compile("-?\\d{1,3}(?:(?:\\.\\d{3})+(?:,\\d{1,2})?|(?:,\\d{3})+(?:\\.\\d{1,2})?)");
+    /** No grouping, with an optional decimal part: 45000 / 45000.5 / 45000,5 */
+    private static final Pattern PLAIN_PRICE = Pattern.compile("-?\\d+(?:[.,]\\d{1,2})?");
+
     private final DataStore dataStore;
 
     public MenuService() {
@@ -156,18 +163,24 @@ public class MenuService {
         return name.trim();
     }
 
+    /** Parses a VND price. Both "45.000" (Vietnamese style) and "45,000" mean forty-five thousand. */
     static double parsePrice(String priceText) throws InvalidInputException {
         if (priceText == null || priceText.isBlank()) {
             throw new InvalidInputException("Price must not be empty");
         }
-        double price;
-        try {
-            price = Double.parseDouble(priceText.trim().replace(",", ""));
-        } catch (NumberFormatException e) {
-            throw new InvalidInputException("Price must be a number", e);
+        String text = priceText.trim();
+        String normalized;
+        if (GROUPED_PRICE.matcher(text).matches()) {
+            boolean dotGroups = text.replaceAll("[^.,]", "").startsWith(".");
+            normalized = dotGroups ? text.replace(".", "").replace(',', '.') : text.replace(",", "");
+        } else if (PLAIN_PRICE.matcher(text).matches()) {
+            normalized = text.replace(',', '.');
+        } else {
+            throw new InvalidInputException("Price must be a number, e.g. 45000 or 45.000");
         }
-        if (Double.isNaN(price) || Double.isInfinite(price)) {
-            throw new InvalidInputException("Price must be a number");
+        double price = Double.parseDouble(normalized);
+        if (Double.isInfinite(price)) {
+            throw new InvalidInputException("Price is too large");
         }
         if (price < 0) {
             throw new InvalidInputException("Price must not be negative");

@@ -141,4 +141,26 @@ class MenuServiceTest {
         assertEquals(1, result.size());
         assertEquals("ITEM_1", result.get(0).getItemId());
     }
+
+    @Test
+    void testParsePrice_VietnameseThousandsSeparator_ShouldParse() throws Exception {
+        assertEquals(45000, MenuService.parsePrice("45.000"));
+        assertEquals(1250000, MenuService.parsePrice(" 1.250.000 "));
+        assertEquals(1250000, MenuService.parsePrice("1,250,000"));
+    }
+
+    @Test
+    void testParsePrice_DecimalPart_ShouldParse() throws Exception {
+        assertEquals(45000.5, MenuService.parsePrice("45000.5"));
+        assertEquals(45000.5, MenuService.parsePrice("45000,5"));
+        assertEquals(45000.5, MenuService.parsePrice("45.000,5"));
+        assertEquals(45000.5, MenuService.parsePrice("45,000.5"));
+    }
+
+    @Test
+    void testParsePrice_AmbiguousFormat_ShouldThrowInvalidInput() {
+        for (String text : new String[]{"45.00.000", "1.250,000", "45000.000", "5e3", "45000d", "."}) {
+            assertThrows(InvalidInputException.class, () -> MenuService.parsePrice(text), text);
+        }
+    }
 }
