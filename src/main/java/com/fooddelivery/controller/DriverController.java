@@ -7,7 +7,6 @@ import com.fooddelivery.model.payment.Payment;
 import com.fooddelivery.model.user.Driver;
 import com.fooddelivery.model.user.User;
 import com.fooddelivery.service.AppSession;
-import com.fooddelivery.service.DataStore;
 import com.fooddelivery.service.OrderService;
 import com.fooddelivery.util.AlertHelper;
 import com.fooddelivery.util.FormatUtil;
@@ -27,7 +26,6 @@ import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.VBox;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -106,18 +104,16 @@ public class DriverController {
         historyStatusColumn.setCellFactory(column -> new StatusBadge.Cell<>());
     }
 
-    /** Reloads all lists from the DataStore; also called every few seconds by the auto-refresh timer. */
+    /** Reloads all lists from OrderService; also called every few seconds by the auto-refresh timer. */
     private void refresh() {
         Order selected = waitingTable.getSelectionModel().getSelectedItem();
-        waitingOrders.setAll(DataStore.getInstance().findOrdersWaitingForDriver());
+        waitingOrders.setAll(orderService.getWaitingOrdersForDriver());
         if (selected != null && waitingOrders.contains(selected)) {
             waitingTable.getSelectionModel().select(selected);
         }
         waitingCountLabel.setText(waitingOrders.size() + " order(s) waiting");
 
-        List<Order> history = DataStore.getInstance().findOrdersByDriver(driver).stream()
-                .sorted(Comparator.comparing(Order::getOrderDate).reversed())
-                .collect(Collectors.toList());
+        List<Order> history = orderService.getDriverHistory(driver);
         historyOrders.setAll(history);
         historyTable.refresh();
 

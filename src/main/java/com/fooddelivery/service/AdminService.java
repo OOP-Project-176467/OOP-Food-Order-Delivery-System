@@ -4,12 +4,25 @@ import com.fooddelivery.exception.InvalidInputException;
 import com.fooddelivery.exception.InvalidOperationException;
 import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.Admin;
+import com.fooddelivery.model.user.Customer;
+import com.fooddelivery.model.user.Driver;
+import com.fooddelivery.model.user.RestaurantStaff;
 import com.fooddelivery.model.user.User;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.stream.Collectors;
 
 /**
  * System administration: managing user accounts and restaurants.
  */
 public class AdminService {
+    public static final String ROLE_ALL = "All roles";
+    public static final String ROLE_CUSTOMER = "Customers";
+    public static final String ROLE_STAFF = "Restaurant staff";
+    public static final String ROLE_DRIVER = "Drivers";
+    public static final String ROLE_ADMIN = "Admins";
+
     private final DataStore dataStore;
 
     public AdminService() {
@@ -65,6 +78,62 @@ public class AdminService {
                     + "\" still has orders in progress and cannot be deleted");
         }
         this.dataStore.removeRestaurant(restaurant);
+    }
+
+    public List<User> getAllUsers() {
+        return this.dataStore.getUsers();
+    }
+
+    public List<Restaurant> getAllRestaurants() {
+        return this.dataStore.getRestaurants();
+    }
+
+    public int countOrdersForRestaurant(Restaurant restaurant) {
+        return this.dataStore.findOrdersByRestaurant(restaurant).size();
+    }
+
+    public List<User> filterUsers(String roleFilter, String keyword) {
+        return this.dataStore.getUsers().stream()
+                .filter(user -> matchesRole(user, roleFilter))
+                .filter(user -> matchesSearch(user, keyword))
+                .collect(Collectors.toList());
+    }
+
+    public boolean canManageUser(Admin currentAdmin, User target) {
+        return currentAdmin != null && target != null && target != currentAdmin && !(target instanceof Admin);
+    }
+
+    public static boolean matchesRole(User user, String roleFilter) {
+        if (user == null) {
+            return false;
+        }
+        if (roleFilter == null || ROLE_ALL.equals(roleFilter)) {
+            return true;
+        }
+        switch (roleFilter) {
+            case ROLE_CUSTOMER:
+                return user instanceof Customer;
+            case ROLE_STAFF:
+                return user instanceof RestaurantStaff;
+            case ROLE_DRIVER:
+                return user instanceof Driver;
+            case ROLE_ADMIN:
+                return user instanceof Admin;
+            default:
+                return true;
+        }
+    }
+
+    public static boolean matchesSearch(User user, String keyword) {
+        if (user == null) {
+            return false;
+        }
+        if (keyword == null || keyword.isBlank()) {
+            return true;
+        }
+        String key = keyword.trim().toLowerCase(Locale.ROOT);
+        return user.getUserName().toLowerCase(Locale.ROOT).contains(key)
+                || (user.getEmail() != null && user.getEmail().toLowerCase(Locale.ROOT).contains(key));
     }
 
     private void checkCanManage(Admin currentAdmin, User target, String action) throws InvalidOperationException {

@@ -4,15 +4,16 @@ import com.fooddelivery.MainApp;
 import com.fooddelivery.exception.InvalidQuantityException;
 import com.fooddelivery.exception.ItemNotFoundException;
 import com.fooddelivery.model.order.Cart;
-import com.fooddelivery.model.order.CartItem;
 import com.fooddelivery.model.order.Order;
 import com.fooddelivery.model.payment.Review;
 import com.fooddelivery.model.restaurant.MenuItem;
 import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.User;
 import com.fooddelivery.service.AppSession;
-import com.fooddelivery.service.DataStore;
+import com.fooddelivery.service.CartService;
+import com.fooddelivery.service.MenuService;
 import com.fooddelivery.util.AlertHelper;
+import com.fooddelivery.util.FormatUtil;
 import com.fooddelivery.util.SceneManager;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
@@ -32,11 +33,8 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -45,6 +43,9 @@ import java.util.stream.Collectors;
 public class CustomerMainController {
     private static final DateTimeFormatter REVIEW_DATE_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+    private final MenuService menuService = new MenuService();
+    private final CartService cartService = new CartService();
 
     @FXML
     private Label welcomeLabel;
@@ -188,8 +189,12 @@ public class CustomerMainController {
         }
 
         try {
-            int addedQuantity = parseQuantity(quantityField.getText());
-            addItemToCart(selectedRestaurant, cart, selectedItem, quantityField.getText());
+            int addedQuantity = this.cartService.addItemToCart(
+                    selectedRestaurant,
+                    cart,
+                    selectedItem,
+                    quantityField.getText()
+            );
             session.setCurrentRestaurant(selectedRestaurant);
             quantityField.setText("1");
             refreshCartSummary();
@@ -301,7 +306,7 @@ public class CustomerMainController {
         itemDescriptionColumn.setCellValueFactory(cellData ->
                 new ReadOnlyStringWrapper(cellData.getValue().getDescription()));
         itemPriceColumn.setCellValueFactory(cellData ->
-                new ReadOnlyStringWrapper(formatCurrency(cellData.getValue().getPrice())));
+                new ReadOnlyStringWrapper(FormatUtil.formatCurrency(cellData.getValue().getPrice())));
         itemStatusColumn.setCellValueFactory(cellData ->
                 new ReadOnlyStringWrapper(cellData.getValue().isAvailable() ? "Available" : "Unavailable"));
 
@@ -309,13 +314,13 @@ public class CustomerMainController {
             if (newItem == null) {
                 selectedItemLabel.setText("Select a dish to add");
             } else {
-                selectedItemLabel.setText(newItem.getName() + " (" + formatCurrency(newItem.getPrice()) + ")");
+                selectedItemLabel.setText(newItem.getName() + " (" + FormatUtil.formatCurrency(newItem.getPrice()) + ")");
             }
         });
     }
 
     private void refreshRestaurantList(String keyword) {
-        List<Restaurant> filtered = filterRestaurants(DataStore.getInstance().getRestaurants(), keyword);
+        List<Restaurant> filtered = this.menuService.searchRestaurants(keyword);
         restaurantListView.setItems(FXCollections.observableArrayList(filtered));
         restaurantCountLabel.setText(filtered.size() + (filtered.size() == 1 ? " restaurant found" : " restaurants found"));
 
@@ -358,7 +363,7 @@ public class CustomerMainController {
             selectedItemLabel.setText("Select a dish to add");
             return;
         }
-        List<MenuItem> filteredItems = filterMenuItems(selected.getMenu().getItems(), menuSearchField.getText());
+        List<MenuItem> filteredItems = MenuService.filterMenuItems(selected.getMenu().getItems(), menuSearchField.getText());
         menuTableView.setItems(FXCollections.observableArrayList(filteredItems));
         if (!filteredItems.isEmpty()) {
             menuTableView.getSelectionModel().selectFirst();
@@ -375,8 +380,7 @@ public class CustomerMainController {
             return;
         }
 
-        List<Order> reviewedOrders = DataStore.getInstance()
-                .findReviewedOrdersByRestaurant(restaurant.getRestaurantId());
+        List<Order> reviewedOrders = this.menuService.getReviewedOrders(restaurant.getRestaurantId());
         reviewsTab.setText("Reviews (" + reviewedOrders.size() + ")");
         if (reviewedOrders.isEmpty()) {
             reviewsSummaryLabel.setText("No customer reviews yet for this restaurant.");
@@ -384,10 +388,7 @@ public class CustomerMainController {
             return;
         }
 
-        double avg = reviewedOrders.stream()
-                .mapToInt(o -> o.getReview().getRating())
-                .average()
-                .orElse(restaurant.getRating());
+        double avg = this.menuService.calculateAverageRating(restaurant, reviewedOrders);
         reviewsSummaryLabel.setText(
                 "Average rating: ★ " + String.format(Locale.US, "%.1f", avg)
                         + " from " + reviewedOrders.size()
@@ -399,14 +400,14 @@ public class CustomerMainController {
     private void refreshCartSummary() {
         AppSession session = AppSession.getInstance();
         Cart cart = session.getCurrentCart();
-        int totalQty = getTotalCartQuantity(cart);
+        int totalQty = CartService.getTotalQuantity(cart);
         viewCartButton.setText("Cart (" + totalQty + ")");
 
         if (cart == null || cart.isEmpty()) {
             cartSummaryLabel.setText("Cart is currently empty. Select a dish and click Add to Cart.");
             return;
         }
-        List<Restaurant> storesInCart = findRestaurantsInCart(cart, DataStore.getInstance().getRestaurants());
+        List<Restaurant> storesInCart = this.cartService.findRestaurantsInCart(cart);
         String storeSummary;
         if (storesInCart.isEmpty()) {
             Restaurant activeRestaurant = session.getCurrentRestaurant();
@@ -422,7 +423,7 @@ public class CustomerMainController {
         cartSummaryLabel.setText(
                 "Current Cart (" + storeSummary + "): " + totalQty
                         + (totalQty == 1 ? " item" : " items")
-                        + " • Subtotal: " + formatCurrency(cart.calculateTotal())
+                        + " • Subtotal: " + FormatUtil.formatCurrency(cart.calculateTotal())
         );
     }
 
@@ -438,116 +439,8 @@ public class CustomerMainController {
         }
     }
 
-    static List<Restaurant> filterRestaurants(List<Restaurant> restaurants, String keyword) {
-        if (restaurants == null) {
-            return List.of();
-        }
-        if (keyword == null || keyword.trim().isEmpty()) {
-            return new ArrayList<>(restaurants);
-        }
-        String query = keyword.trim().toLowerCase(Locale.ROOT);
-        List<Restaurant> matches = new ArrayList<>();
-        for (Restaurant restaurant : restaurants) {
-            if (containsIgnoreCase(restaurant.getName(), query)
-                    || containsIgnoreCase(restaurant.getAddress(), query)
-                    || hasMatchingMenuItem(restaurant, query)) {
-                matches.add(restaurant);
-            }
-        }
-        return matches;
-    }
-
-    private static boolean hasMatchingMenuItem(Restaurant restaurant, String query) {
-        for (MenuItem item : restaurant.getMenu().getItems()) {
-            if (containsIgnoreCase(item.getName(), query) || containsIgnoreCase(item.getDescription(), query)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    static List<MenuItem> filterMenuItems(List<MenuItem> items, String keyword) {
-        if (items == null) {
-            return List.of();
-        }
-        if (keyword == null || keyword.trim().isEmpty()) {
-            return new ArrayList<>(items);
-        }
-        String query = keyword.trim().toLowerCase(Locale.ROOT);
-        List<MenuItem> matches = new ArrayList<>();
-        for (MenuItem item : items) {
-            if (containsIgnoreCase(item.getName(), query) || containsIgnoreCase(item.getDescription(), query)) {
-                matches.add(item);
-            }
-        }
-        return matches;
-    }
-
-    static int parseQuantity(String rawText) throws InvalidQuantityException {
-        if (rawText == null || rawText.trim().isEmpty()) {
-            throw new InvalidQuantityException("Please enter a valid positive integer quantity.");
-        }
-        try {
-            return Integer.parseInt(rawText.trim());
-        } catch (NumberFormatException e) {
-            throw new InvalidQuantityException("Quantity must be a whole number.");
-        }
-    }
-
-    static void addItemToCart(Restaurant restaurant, Cart cart, MenuItem selectedItem, String quantityText)
-            throws InvalidQuantityException, ItemNotFoundException {
-        if (restaurant == null || cart == null || selectedItem == null) {
-            throw new IllegalArgumentException("Restaurant, cart, and menu item must not be null.");
-        }
-        int quantity = parseQuantity(quantityText);
-        MenuItem verified = restaurant.getMenu().findItem(selectedItem.getItemId());
-        if (!verified.isAvailable()) {
-            throw new ItemNotFoundException(verified.getName() + " is currently unavailable.");
-        }
-        cart.addItem(verified, quantity);
-    }
-
-    static int getTotalCartQuantity(Cart cart) {
-        if (cart == null) {
-            return 0;
-        }
-        int total = 0;
-        for (CartItem item : cart.getItems()) {
-            total += item.getQuantity();
-        }
-        return total;
-    }
-
-    static String formatCurrency(double amount) {
-        return String.format(Locale.US, "%,.0f VND", amount);
-    }
-
     static String formatStarRating(int rating) {
         int clamped = Math.max(0, Math.min(5, rating));
         return "★".repeat(clamped) + "☆".repeat(5 - clamped) + " (" + clamped + "/5)";
-    }
-
-    static List<Restaurant> findRestaurantsInCart(Cart cart, List<Restaurant> restaurants) {
-        if (cart == null || cart.isEmpty() || restaurants == null || restaurants.isEmpty()) {
-            return List.of();
-        }
-        Map<String, Restaurant> ordered = new LinkedHashMap<>();
-        for (CartItem cartItem : cart.getItems()) {
-            String itemId = cartItem.getMenuItem().getItemId();
-            for (Restaurant restaurant : restaurants) {
-                try {
-                    restaurant.getMenu().findItem(itemId);
-                    ordered.putIfAbsent(restaurant.getRestaurantId(), restaurant);
-                    break;
-                } catch (ItemNotFoundException ignored) {
-                    // Continue searching other restaurants.
-                }
-            }
-        }
-        return new ArrayList<>(ordered.values());
-    }
-
-    private static boolean containsIgnoreCase(String value, String lowerQuery) {
-        return value != null && value.toLowerCase(Locale.ROOT).contains(lowerQuery);
     }
 }
