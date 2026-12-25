@@ -78,7 +78,7 @@ public class DriverController {
             return;
         }
         driver = (Driver) user;
-        welcomeLabel.setText("Driver " + driver.getUserName() + " • " + driver.getVehicleNumer());
+        welcomeLabel.setText("Driver " + driver.getUserName() + " • " + driver.getVehicleNumber());
 
         setupTables();
         waitingTable.setItems(waitingOrders);

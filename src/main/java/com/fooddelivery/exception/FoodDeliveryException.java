@@ -1,0 +1,11 @@
+package com.fooddelivery.exception;
+
+public class FoodDeliveryException extends Exception {
+    public FoodDeliveryException(String message) {
+        super(message);
+    }
+
+    public FoodDeliveryException(String message, Throwable cause) {
+        super(message, cause);
+    }
+}

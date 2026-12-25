@@ -1,7 +1,7 @@
 package com.fooddelivery.model.payment;
 
 public class ExternalPaymentGateway implements IPaymentGateway {
-    public String gatewayName;
+    private String gatewayName;
 
     public ExternalPaymentGateway() {
         this("DefaultGateway");

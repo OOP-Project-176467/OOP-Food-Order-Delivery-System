@@ -1,6 +1,6 @@
 package com.fooddelivery.exception;
 
-public class ItemNotFoundException extends FoodDelieryException {
+public class ItemNotFoundException extends FoodDeliveryException {
     public ItemNotFoundException() {
         super("Requested item not found!");
     }

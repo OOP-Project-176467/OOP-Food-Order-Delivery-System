@@ -1,6 +1,6 @@
 package com.fooddelivery.exception;
 
-public class AuthenticationException extends FoodDelieryException {
+public class AuthenticationException extends FoodDeliveryException {
     public AuthenticationException() {
         super("Invalid username or password!");
     }

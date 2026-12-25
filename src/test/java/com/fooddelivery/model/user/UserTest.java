@@ -51,7 +51,7 @@ public class UserTest {
         assertEquals("123456", A.getPasswordHash());
         assertEquals("daohuyhoang@gmail.com", A.getEmail());
         assertEquals("0123456789", A.getPhone());
-        assertEquals("Not Given", A.getVehicleNumer());
+        assertEquals("Not Given", A.getVehicleNumber());
     }
 
 
@@ -145,9 +145,9 @@ public class UserTest {
         A.setPhone("111222333");
         assertEquals("111222333", A.getPhone());
 
-        assertEquals("", A.getVehicleNumer());
-        A.setVehicleNumer("Home");
-        assertEquals("Home", A.getVehicleNumer());
+        assertEquals("", A.getVehicleNumber());
+        A.setVehicleNumber("Home");
+        assertEquals("Home", A.getVehicleNumber());
     }
 
     @Test

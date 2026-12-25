@@ -535,7 +535,7 @@ public class SqliteRepository {
             ps.setString(startIndex + 2, staff.getStaffRole());
             setNullableString(ps, startIndex + 6, staff.hasRestaurant() ? staff.getRestaurantId() : null);
         } else if (user instanceof Driver driver) {
-            ps.setString(startIndex + 3, driver.getVehicleNumer());
+            ps.setString(startIndex + 3, driver.getVehicleNumber());
             ps.setInt(startIndex + 4, driver.getAvailable() ? 1 : 0);
         } else if (user instanceof Admin admin) {
             ps.setInt(startIndex + 5, admin.getAdminLevel());

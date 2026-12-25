@@ -70,7 +70,7 @@ class SqlitePersistenceTest {
         assertEquals("100 Nguyen Trai", loadedCustomer.getDeliveryAddress());
 
         Driver loadedDriver = assertInstanceOf(Driver.class, restartedSession.authenticate("bob_drv", "bob123"));
-        assertEquals("29B-54321", loadedDriver.getVehicleNumer());
+        assertEquals("29B-54321", loadedDriver.getVehicleNumber());
         assertTrue(loadedDriver.getAvailable());
 
         RestaurantStaff loadedStaff = assertInstanceOf(RestaurantStaff.class, restartedSession.authenticate("chef_01", "chef123"));

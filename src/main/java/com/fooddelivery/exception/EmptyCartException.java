@@ -1,6 +1,6 @@
 package com.fooddelivery.exception;
 
-public class EmptyCartException extends FoodDelieryException {
+public class EmptyCartException extends FoodDeliveryException {
 
     public EmptyCartException() {
         super("Cart is currently empty, can not process this action!");

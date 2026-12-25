@@ -173,7 +173,7 @@ public class OrderTrackingController {
         Driver driver = order.getDriver();
         detailDriverLabel.setText(driver == null
                 ? "Not assigned yet"
-                : driver.getUserName() + " • " + driver.getVehicleNumer() + " • " + driver.getPhone());
+                : driver.getUserName() + " • " + driver.getVehicleNumber() + " • " + driver.getPhone());
         detailPaymentLabel.setText(describePayment(order.getPayment()));
         detailItemsList.getItems().setAll(order.getItems().stream()
                 .map(OrderTrackingController::describeItem)
