@@ -1,8 +1,11 @@
 package com.fooddelivery.util;
 
 import javafx.fxml.FXMLLoader;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.layout.StackPane;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
 
 import java.io.IOException;
@@ -12,7 +15,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Centralized utility for loading FXML views and switching scenes on the primary Stage.
+ * Centralized utility for loading FXML views and switching screens inside a persistent root container,
+ * preserving Stage size, maximized state, and supporting in-window modal overlays.
  */
 public final class SceneManager {
     private static final Logger LOGGER = Logger.getLogger(SceneManager.class.getName());
@@ -28,20 +32,26 @@ public final class SceneManager {
     public static final String DRIVER_VIEW = "DriverView.fxml";
     public static final String ADMIN_VIEW = "AdminView.fxml";
 
-    private static final double DEFAULT_WIDTH = 960.0;
-    private static final double DEFAULT_HEIGHT = 660.0;
-
     private static Stage primaryStage;
+    private static StackPane contentLayer;
+    private static StackPane overlayLayer;
 
     private SceneManager() {
     }
 
     public static void init(Stage stage) {
         primaryStage = Objects.requireNonNull(stage, "Primary stage must not be null");
+        contentLayer = null;
+        overlayLayer = null;
+        primaryStage.setOnCloseRequest(event -> AlertHelper.dismissAllActiveDialogs());
     }
 
     public static Stage getPrimaryStage() {
         return primaryStage;
+    }
+
+    static StackPane getOverlayLayer() {
+        return overlayLayer;
     }
 
     public static <T> T switchScene(String fxmlFileName) {
@@ -64,17 +74,27 @@ public final class SceneManager {
 
         try {
             FXMLLoader loader = new FXMLLoader(fxmlUrl);
-            Parent root = loader.load();
+            Parent viewRoot = loader.load();
 
             Scene scene = primaryStage.getScene();
-            if (scene == null) {
-                scene = new Scene(root, DEFAULT_WIDTH, DEFAULT_HEIGHT);
+            if (scene == null || contentLayer == null || overlayLayer == null) {
+                contentLayer = new StackPane(viewRoot);
+                overlayLayer = new StackPane();
+                overlayLayer.setPickOnBounds(false);
+                overlayLayer.setVisible(false);
+                overlayLayer.setManaged(false);
+
+                StackPane rootContainer = new StackPane(contentLayer, overlayLayer);
+                Rectangle2D bounds = Screen.getPrimary().getVisualBounds();
+                double[] initialSize = ResponsiveManager.computeInitialWindowSize(bounds.getWidth(), bounds.getHeight());
+                scene = new Scene(rootContainer, initialSize[0], initialSize[1]);
                 primaryStage.setScene(scene);
             } else {
-                scene.setRoot(root);
+                contentLayer.getChildren().setAll(viewRoot);
             }
 
             attachStylesheet(scene);
+            ResponsiveManager.bind(scene, viewRoot);
 
             if (title != null && !title.isBlank()) {
                 primaryStage.setTitle(title);
@@ -103,4 +123,3 @@ public final class SceneManager {
         }
     }
 }
-

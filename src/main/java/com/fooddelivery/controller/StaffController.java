@@ -171,7 +171,7 @@ public class StaffController {
         orderFilterComboBox.setValue(OrderService.FILTER_ACTIVE);
         orderFilterComboBox.valueProperty().addListener((obs, oldValue, newValue) -> refreshOrders());
 
-        ordersTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        ordersTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         orderIdColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getOrderId()));
         orderTimeColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(
                 FormatUtil.formatShortDateTime(c.getValue().getOrderDate())));
@@ -296,7 +296,7 @@ public class StaffController {
     // ------------------------------------------------------------------ menu tab
 
     private void setupMenuTab() {
-        menuTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        menuTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         itemIdColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getItemId()));
         itemNameColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getName()));
         itemDescriptionColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getDescription()));

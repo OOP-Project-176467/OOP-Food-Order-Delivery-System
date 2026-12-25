@@ -18,14 +18,13 @@
 <HBox xmlns="http://javafx.com/javafx"
       xmlns:fx="http://javafx.com/fxml"
       fx:controller="com.fooddelivery.controller.AuthController"
-      styleClass="auth-root"
-      prefWidth="960.0"
-      prefHeight="660.0">
+      styleClass="auth-root">
 
     <!-- Left Branding Panel -->
-    <VBox styleClass="brand-panel"
+    <VBox styleClass="brand-panel, responsive-hide-compact"
           prefWidth="360.0"
-          minWidth="280.0"
+          minWidth="240.0"
+          maxWidth="440.0"
           spacing="18.0"
           alignment="CENTER_LEFT">
         <Label text="FOOD DELIVERY" styleClass="brand-badge"/>

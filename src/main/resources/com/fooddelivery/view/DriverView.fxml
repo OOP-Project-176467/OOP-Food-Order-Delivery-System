@@ -4,10 +4,13 @@
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.SplitPane?>
 <?import javafx.scene.control.TableColumn?>
 <?import javafx.scene.control.TableView?>
 <?import javafx.scene.control.ToggleButton?>
 <?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.ColumnConstraints?>
 <?import javafx.scene.layout.GridPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
@@ -17,47 +20,46 @@
             xmlns:fx="http://javafx.com/fxml"
             fx:id="rootPane"
             fx:controller="com.fooddelivery.controller.DriverController"
-            styleClass="app-root"
-            prefWidth="960.0"
-            prefHeight="660.0">
+            styleClass="app-root">
 
     <!-- Top Navigation Bar -->
     <top>
         <HBox styleClass="top-bar" alignment="CENTER_LEFT" spacing="12.0">
-            <Label text="FOOD DELIVERY" styleClass="nav-brand"/>
-            <Label fx:id="welcomeLabel" text="Driver" styleClass="subtitle-label"/>
-            <Region HBox.hgrow="ALWAYS"/>
+            <Label text="FOOD DELIVERY" styleClass="nav-brand" minWidth="-Infinity"/>
+            <Label fx:id="welcomeLabel" text="Driver" styleClass="subtitle-label" minWidth="0.0"/>
+            <Region HBox.hgrow="ALWAYS" minWidth="8.0"/>
             <ToggleButton fx:id="availabilityToggle" text="Offline" styleClass="availability-toggle"
+                          minWidth="-Infinity"
                           onAction="#handleToggleAvailability"/>
-            <Button text="Refresh" styleClass="btn-ghost" onAction="#handleRefresh"/>
-            <Button text="Sign Out" styleClass="btn-ghost" onAction="#handleLogout"/>
+            <Button text="Refresh" styleClass="btn-ghost" minWidth="-Infinity" onAction="#handleRefresh"/>
+            <Button text="Sign Out" styleClass="btn-ghost" minWidth="-Infinity" onAction="#handleLogout"/>
         </HBox>
     </top>
 
     <center>
-        <HBox spacing="18.0">
+        <SplitPane styleClass="responsive-split, content-split" dividerPositions="0.62" userData="0.62">
             <padding>
-                <Insets top="18.0" right="20.0" bottom="18.0" left="20.0"/>
+                <Insets top="16.0" right="18.0" bottom="16.0" left="18.0"/>
             </padding>
 
             <!-- Left: orders waiting for pickup + history -->
-            <VBox spacing="18.0" HBox.hgrow="ALWAYS" minWidth="440.0">
+            <VBox spacing="14.0" minWidth="280.0" minHeight="220.0">
                 <VBox styleClass="card" spacing="10.0" VBox.vgrow="ALWAYS">
                     <HBox alignment="CENTER_LEFT" spacing="10.0">
-                        <VBox spacing="2.0">
+                        <VBox spacing="2.0" HBox.hgrow="ALWAYS" minWidth="0.0">
                             <Label text="Orders Ready for Pickup" styleClass="section-title"/>
                             <Label fx:id="waitingCountLabel" text="0 orders waiting" styleClass="subtitle-label"/>
                         </VBox>
-                        <Region HBox.hgrow="ALWAYS"/>
                         <Button fx:id="acceptButton" text="Accept &amp; Deliver" styleClass="btn-primary"
+                                minWidth="-Infinity"
                                 onAction="#handleAcceptOrder"/>
                     </HBox>
-                    <TableView fx:id="waitingTable" styleClass="app-table-view" VBox.vgrow="ALWAYS" prefHeight="220.0">
+                    <TableView fx:id="waitingTable" styleClass="app-table-view" VBox.vgrow="ALWAYS" prefHeight="200.0">
                         <columns>
-                            <TableColumn fx:id="waitingIdColumn" text="Order" prefWidth="82.0" minWidth="82.0" maxWidth="100.0"/>
-                            <TableColumn fx:id="waitingPickupColumn" text="Pick up at" prefWidth="170.0"/>
-                            <TableColumn fx:id="waitingDropoffColumn" text="Deliver to" prefWidth="160.0"/>
-                            <TableColumn fx:id="waitingTotalColumn" text="Total" prefWidth="112.0" minWidth="112.0" maxWidth="135.0"/>
+                            <TableColumn fx:id="waitingIdColumn" text="Order" prefWidth="76.0" minWidth="65.0"/>
+                            <TableColumn fx:id="waitingPickupColumn" text="Pick up at" prefWidth="165.0" minWidth="95.0"/>
+                            <TableColumn fx:id="waitingDropoffColumn" text="Deliver to" prefWidth="155.0" minWidth="95.0"/>
+                            <TableColumn fx:id="waitingTotalColumn" text="Total" prefWidth="105.0" minWidth="85.0"/>
                         </columns>
                         <placeholder>
                             <Label text="No orders are ready for pickup right now." styleClass="placeholder-label"/>
@@ -65,14 +67,14 @@
                     </TableView>
                 </VBox>
 
-                <VBox styleClass="card" spacing="10.0">
+                <VBox styleClass="card" spacing="10.0" VBox.vgrow="SOMETIMES">
                     <Label text="My Delivery History" styleClass="section-title"/>
-                    <TableView fx:id="historyTable" styleClass="app-table-view" prefHeight="150.0">
+                    <TableView fx:id="historyTable" styleClass="app-table-view" prefHeight="140.0" VBox.vgrow="ALWAYS">
                         <columns>
-                            <TableColumn fx:id="historyIdColumn" text="Order" prefWidth="82.0" minWidth="82.0" maxWidth="100.0"/>
-                            <TableColumn fx:id="historyRestaurantColumn" text="Restaurant" prefWidth="150.0"/>
-                            <TableColumn fx:id="historyCustomerColumn" text="Customer" prefWidth="110.0"/>
-                            <TableColumn fx:id="historyStatusColumn" text="Status" prefWidth="112.0" minWidth="112.0" maxWidth="130.0"/>
+                            <TableColumn fx:id="historyIdColumn" text="Order" prefWidth="76.0" minWidth="65.0"/>
+                            <TableColumn fx:id="historyRestaurantColumn" text="Restaurant" prefWidth="145.0" minWidth="90.0"/>
+                            <TableColumn fx:id="historyCustomerColumn" text="Customer" prefWidth="105.0" minWidth="80.0"/>
+                            <TableColumn fx:id="historyStatusColumn" text="Status" prefWidth="105.0" minWidth="85.0"/>
                         </columns>
                         <placeholder>
                             <Label text="You have not delivered any orders yet." styleClass="placeholder-label"/>
@@ -82,36 +84,44 @@
             </VBox>
 
             <!-- Right: current delivery -->
-            <VBox styleClass="card" spacing="12.0" prefWidth="320.0" minWidth="300.0">
-                <Label text="Current Delivery" styleClass="section-title"/>
-                <Label fx:id="noDeliveryLabel" wrapText="true" styleClass="placeholder-label"
-                       text="You are not delivering any order. Go online and accept an order from the list."/>
+            <ScrollPane fitToWidth="true" styleClass="auth-scroll-pane" minWidth="260.0" minHeight="180.0">
+                <content>
+                    <VBox styleClass="card" spacing="12.0">
+                        <Label text="Current Delivery" styleClass="section-title"/>
+                        <Label fx:id="noDeliveryLabel" wrapText="true" styleClass="placeholder-label"
+                               text="You are not delivering any order. Go online and accept an order from the list."/>
 
-                <VBox fx:id="deliveryBox" spacing="12.0" visible="false" managed="false" VBox.vgrow="ALWAYS">
-                    <HBox alignment="CENTER_LEFT" spacing="10.0">
-                        <Label fx:id="deliveryOrderIdLabel" styleClass="field-label"/>
-                        <Region HBox.hgrow="ALWAYS"/>
-                        <Label fx:id="deliveryStatusLabel" styleClass="status-badge"/>
-                    </HBox>
-                    <GridPane hgap="10.0" vgap="6.0">
-                        <Label text="Pick up" styleClass="detail-key" GridPane.rowIndex="0"/>
-                        <Label fx:id="deliveryPickupLabel" styleClass="detail-value" wrapText="true"
-                               GridPane.columnIndex="1" GridPane.rowIndex="0"/>
-                        <Label text="Customer" styleClass="detail-key" GridPane.rowIndex="1"/>
-                        <Label fx:id="deliveryCustomerLabel" styleClass="detail-value" wrapText="true"
-                               GridPane.columnIndex="1" GridPane.rowIndex="1"/>
-                        <Label text="Deliver to" styleClass="detail-key" GridPane.rowIndex="2"/>
-                        <Label fx:id="deliveryAddressLabel" styleClass="detail-value" wrapText="true"
-                               GridPane.columnIndex="1" GridPane.rowIndex="2"/>
-                        <Label text="Collect" styleClass="detail-key" GridPane.rowIndex="3"/>
-                        <Label fx:id="deliveryCollectLabel" styleClass="detail-value" wrapText="true"
-                               GridPane.columnIndex="1" GridPane.rowIndex="3"/>
-                    </GridPane>
-                    <ListView fx:id="deliveryItemsList" styleClass="app-list-view" prefHeight="110.0" VBox.vgrow="ALWAYS"/>
-                    <Button fx:id="completeButton" text="Mark as Delivered" styleClass="btn-success"
-                            maxWidth="Infinity" onAction="#handleCompleteDelivery"/>
-                </VBox>
-            </VBox>
-        </HBox>
+                        <VBox fx:id="deliveryBox" spacing="12.0" visible="false" managed="false">
+                            <HBox alignment="CENTER_LEFT" spacing="10.0">
+                                <Label fx:id="deliveryOrderIdLabel" styleClass="field-label"/>
+                                <Region HBox.hgrow="ALWAYS"/>
+                                <Label fx:id="deliveryStatusLabel" styleClass="status-badge" minWidth="-Infinity"/>
+                            </HBox>
+                            <GridPane hgap="10.0" vgap="6.0">
+                                <columnConstraints>
+                                    <ColumnConstraints minWidth="-Infinity" hgrow="NEVER"/>
+                                    <ColumnConstraints minWidth="0.0" hgrow="ALWAYS"/>
+                                </columnConstraints>
+                                <Label text="Pick up" styleClass="detail-key" GridPane.rowIndex="0"/>
+                                <Label fx:id="deliveryPickupLabel" styleClass="detail-value" wrapText="true"
+                                       GridPane.columnIndex="1" GridPane.rowIndex="0"/>
+                                <Label text="Customer" styleClass="detail-key" GridPane.rowIndex="1"/>
+                                <Label fx:id="deliveryCustomerLabel" styleClass="detail-value" wrapText="true"
+                                       GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+                                <Label text="Deliver to" styleClass="detail-key" GridPane.rowIndex="2"/>
+                                <Label fx:id="deliveryAddressLabel" styleClass="detail-value" wrapText="true"
+                                       GridPane.columnIndex="1" GridPane.rowIndex="2"/>
+                                <Label text="Collect" styleClass="detail-key" GridPane.rowIndex="3"/>
+                                <Label fx:id="deliveryCollectLabel" styleClass="detail-value" wrapText="true"
+                                       GridPane.columnIndex="1" GridPane.rowIndex="3"/>
+                            </GridPane>
+                            <ListView fx:id="deliveryItemsList" styleClass="app-list-view" prefHeight="110.0"/>
+                            <Button fx:id="completeButton" text="Mark as Delivered" styleClass="btn-success"
+                                    maxWidth="Infinity" onAction="#handleCompleteDelivery"/>
+                        </VBox>
+                    </VBox>
+                </content>
+            </ScrollPane>
+        </SplitPane>
     </center>
 </BorderPane>
