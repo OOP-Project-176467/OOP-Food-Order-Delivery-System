@@ -67,10 +67,11 @@
                            VBox.vgrow="ALWAYS"
                            styleClass="app-table-view">
                     <columns>
-                        <TableColumn fx:id="cartItemNameColumn" text="Dish" prefWidth="170.0"/>
-                        <TableColumn fx:id="cartUnitPriceColumn" text="Unit Price" prefWidth="110.0"/>
-                        <TableColumn fx:id="cartQuantityColumn" text="Qty" prefWidth="65.0"/>
-                        <TableColumn fx:id="cartSubtotalColumn" text="Subtotal" prefWidth="120.0"/>
+                        <TableColumn fx:id="cartRestaurantColumn" text="Store" prefWidth="135.0"/>
+                        <TableColumn fx:id="cartItemNameColumn" text="Dish" prefWidth="145.0"/>
+                        <TableColumn fx:id="cartUnitPriceColumn" text="Unit Price" prefWidth="100.0"/>
+                        <TableColumn fx:id="cartQuantityColumn" text="Qty" prefWidth="55.0"/>
+                        <TableColumn fx:id="cartSubtotalColumn" text="Subtotal" prefWidth="110.0"/>
                     </columns>
                 </TableView>
 

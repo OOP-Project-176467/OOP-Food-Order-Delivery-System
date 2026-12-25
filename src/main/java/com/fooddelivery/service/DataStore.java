@@ -112,6 +112,18 @@ public class DataStore {
                 .collect(Collectors.toList());
     }
 
+    public List<Order> findReviewedOrdersByRestaurant(String restaurantId) {
+        if (restaurantId == null || restaurantId.isBlank()) {
+            return List.of();
+        }
+        return this.orders.stream()
+                .filter(order -> order.getRestaurant() != null
+                        && restaurantId.equals(order.getRestaurant().getRestaurantId())
+                        && order.getReview() != null)
+                .sorted((a, b) -> b.getReview().getCreatedAt().compareTo(a.getReview().getCreatedAt()))
+                .collect(Collectors.toList());
+    }
+
     public List<Order> findOrdersByDriver(Driver driver) {
         return this.orders.stream()
                 .filter(order -> order.getDriver() == driver)

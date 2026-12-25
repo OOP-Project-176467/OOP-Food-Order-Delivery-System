@@ -11,6 +11,7 @@ import com.fooddelivery.model.order.Order;
 import com.fooddelivery.model.payment.ExternalPaymentGateway;
 import com.fooddelivery.model.payment.IPaymentGateway;
 import com.fooddelivery.model.payment.Voucher;
+import com.fooddelivery.model.restaurant.MenuItem;
 import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.Customer;
 import com.fooddelivery.model.user.User;
@@ -29,7 +30,10 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Controller for CartCheckoutView.fxml handling cart adjustments, voucher application, and order checkout.
@@ -64,6 +68,9 @@ public class CartCheckoutController {
 
     @FXML
     private TableView<CartItem> cartTableView;
+
+    @FXML
+    private TableColumn<CartItem, String> cartRestaurantColumn;
 
     @FXML
     private TableColumn<CartItem, String> cartItemNameColumn;
@@ -246,10 +253,18 @@ public class CartCheckoutController {
             removeVoucherButton.setVisible(true);
             removeVoucherButton.setManaged(true);
             refreshPriceSummary(cart);
+            List<Restaurant> storesInCart = CustomerMainController.findRestaurantsInCart(
+                    cart,
+                    DataStore.getInstance().getRestaurants()
+            );
+            double saved = calculateMultiStoreDiscount(cart, DataStore.getInstance().getRestaurants(), voucher);
+            String note = storesInCart.size() > 1
+                    ? "\nNote: With multiple stores, the voucher is applied to your highest-subtotal store order."
+                    : "";
             AlertHelper.showSuccess(
                     "Voucher Applied",
                     "Voucher \"" + voucher.getCode() + "\" saves you "
-                            + CustomerMainController.formatCurrency(calculateDiscount(cart.calculateTotal(), voucher)) + "."
+                            + CustomerMainController.formatCurrency(saved) + "." + note
             );
         } catch (InvalidVoucherException e) {
             this.appliedVoucher = null;
@@ -295,11 +310,10 @@ public class CartCheckoutController {
         IPaymentGateway gateway = new ExternalPaymentGateway(gatewayName);
 
         try {
-            Order order = checkoutOrder(
+            List<Order> orders = checkoutOrders(
                     this.orderService,
                     DataStore.getInstance(),
                     customer,
-                    session.getCurrentRestaurant(),
                     session.getCurrentCart(),
                     effectiveAddress,
                     voucherToUse,
@@ -308,14 +322,15 @@ public class CartCheckoutController {
             session.setCurrentRestaurant(null);
             clearAppliedVoucherState();
 
-            if (Order.STATUS_CONFIRMED.equals(order.getStatus())) {
-                AlertHelper.showSuccess("Order Placed Successfully", buildConfirmationMessage(order, gatewayName));
+            boolean allConfirmed = orders.stream()
+                    .allMatch(order -> Order.STATUS_CONFIRMED.equals(order.getStatus()));
+            if (allConfirmed) {
+                AlertHelper.showSuccess("Order Placed Successfully", buildConfirmationMessage(orders, gatewayName));
                 SceneManager.switchScene(SceneManager.CUSTOMER_MAIN_VIEW, MainApp.APP_TITLE + " - Customer");
             } else {
                 AlertHelper.showWarning(
                         "Payment Incomplete",
-                        "Order " + order.getOrderId() + " was created with status " + order.getStatus()
-                                + ", but payment via " + gatewayName + " did not complete."
+                        buildConfirmationMessage(orders, gatewayName)
                 );
                 refreshCartView();
             }
@@ -351,6 +366,13 @@ public class CartCheckoutController {
         cartTableView.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         cartTableView.setPlaceholder(new Label("Your cart is empty. Return to the menu to add dishes."));
 
+        cartRestaurantColumn.setCellValueFactory(cellData -> {
+            Restaurant owner = findOwningRestaurant(
+                    cellData.getValue().getMenuItem().getItemId(),
+                    DataStore.getInstance().getRestaurants()
+            );
+            return new ReadOnlyStringWrapper(owner != null ? owner.getName() : "Unknown");
+        });
         cartItemNameColumn.setCellValueFactory(cellData ->
                 new ReadOnlyStringWrapper(cellData.getValue().getMenuItem().getName()));
         cartUnitPriceColumn.setCellValueFactory(cellData ->
@@ -374,26 +396,29 @@ public class CartCheckoutController {
     private void refreshCartView() {
         AppSession session = AppSession.getInstance();
         Cart cart = session.getCurrentCart();
-        Restaurant restaurant = resolveCartRestaurant(
+        List<Restaurant> storesInCart = CustomerMainController.findRestaurantsInCart(
                 cart,
-                session.getCurrentRestaurant(),
                 DataStore.getInstance().getRestaurants()
         );
-        if (restaurant != null && session.getCurrentRestaurant() == null) {
-            session.setCurrentRestaurant(restaurant);
-        }
-
-        restaurantBannerLabel.setText(restaurant != null
-                ? "Restaurant: " + restaurant.getName()
-                : "No restaurant selected");
 
         if (cart == null || cart.isEmpty()) {
+            restaurantBannerLabel.setText("No items in cart");
             cartTableView.getItems().clear();
             itemCountLabel.setText("0 items in cart");
             selectedCartItemLabel.setText("Select an item to update");
             editQuantityField.clear();
             refreshPriceSummary(cart);
             return;
+        }
+
+        if (storesInCart.size() == 1) {
+            restaurantBannerLabel.setText("Store: " + storesInCart.get(0).getName());
+        } else if (storesInCart.size() > 1) {
+            restaurantBannerLabel.setText(
+                    "Ordering from " + storesInCart.size() + " stores (splits into " + storesInCart.size() + " orders)"
+            );
+        } else {
+            restaurantBannerLabel.setText("No restaurant selected");
         }
 
         List<CartItem> items = cart.getItems();
@@ -406,8 +431,9 @@ public class CartCheckoutController {
 
     private void refreshPriceSummary(Cart cart) {
         double subtotal = cart == null ? 0.0 : cart.calculateTotal();
-        double discount = calculateDiscount(subtotal, this.appliedVoucher);
-        double total = calculateFinalTotal(subtotal, this.appliedVoucher);
+        List<Restaurant> allRestaurants = DataStore.getInstance().getRestaurants();
+        double discount = calculateMultiStoreDiscount(cart, allRestaurants, this.appliedVoucher);
+        double total = calculateMultiStoreFinalTotal(cart, allRestaurants, this.appliedVoucher);
 
         subtotalLabel.setText(CustomerMainController.formatCurrency(subtotal));
         discountLabel.setText("-" + CustomerMainController.formatCurrency(discount));
@@ -452,12 +478,28 @@ public class CartCheckoutController {
         }
     }
 
-    private static String buildConfirmationMessage(Order order, String gatewayName) {
-        return "Order ID: " + order.getOrderId()
-                + "\nRestaurant: " + order.getRestaurant().getName()
-                + "\nPayment Gateway: " + gatewayName
-                + "\nTotal Paid: " + CustomerMainController.formatCurrency(order.getTotalAmount())
-                + "\nStatus: " + order.getStatus();
+    private static String buildConfirmationMessage(List<Order> orders, String gatewayName) {
+        if (orders.size() == 1) {
+            Order order = orders.get(0);
+            return "Order ID: " + order.getOrderId()
+                    + "\nRestaurant: " + order.getRestaurant().getName()
+                    + "\nPayment Gateway: " + gatewayName
+                    + "\nTotal Paid: " + CustomerMainController.formatCurrency(order.getTotalAmount())
+                    + "\nStatus: " + order.getStatus();
+        }
+        StringBuilder builder = new StringBuilder();
+        builder.append("Created ").append(orders.size()).append(" orders (1 per store):\n");
+        double grandTotal = 0.0;
+        for (Order order : orders) {
+            grandTotal += order.getTotalAmount();
+            builder.append("\n• ").append(order.getOrderId())
+                    .append(" — ").append(order.getRestaurant().getName())
+                    .append(": ").append(CustomerMainController.formatCurrency(order.getTotalAmount()))
+                    .append(" (").append(order.getStatus()).append(")");
+        }
+        builder.append("\n\nPayment Gateway: ").append(gatewayName)
+                .append("\nCombined Total: ").append(CustomerMainController.formatCurrency(grandTotal));
+        return builder.toString();
     }
 
     static Voucher validateVoucher(DataStore dataStore, String rawCode) throws InvalidVoucherException {
@@ -485,6 +527,65 @@ public class CartCheckoutController {
 
     static double calculateFinalTotal(double subtotal, Voucher voucher) {
         return Math.max(0.0, subtotal - calculateDiscount(subtotal, voucher));
+    }
+
+    static double calculateMultiStoreDiscount(Cart cart, List<Restaurant> restaurants, Voucher voucher) {
+        if (voucher == null || cart == null || cart.isEmpty()) {
+            return 0.0;
+        }
+        try {
+            Map<Restaurant, List<CartItem>> grouped = groupCartItemsByRestaurant(cart, restaurants);
+            double maxGroupSubtotal = 0.0;
+            for (List<CartItem> items : grouped.values()) {
+                double groupSubtotal = items.stream().mapToDouble(CartItem::getSubtotal).sum();
+                if (groupSubtotal > maxGroupSubtotal) {
+                    maxGroupSubtotal = groupSubtotal;
+                }
+            }
+            return Math.min(voucher.getDiscountAmount(), maxGroupSubtotal);
+        } catch (ItemNotFoundException e) {
+            return calculateDiscount(cart.calculateTotal(), voucher);
+        }
+    }
+
+    static double calculateMultiStoreFinalTotal(Cart cart, List<Restaurant> restaurants, Voucher voucher) {
+        if (cart == null || cart.isEmpty()) {
+            return 0.0;
+        }
+        return Math.max(0.0, cart.calculateTotal() - calculateMultiStoreDiscount(cart, restaurants, voucher));
+    }
+
+    static Map<Restaurant, List<CartItem>> groupCartItemsByRestaurant(Cart cart, List<Restaurant> restaurants)
+            throws ItemNotFoundException {
+        Map<Restaurant, List<CartItem>> grouped = new LinkedHashMap<>();
+        if (cart == null || cart.isEmpty()) {
+            return grouped;
+        }
+        for (CartItem cartItem : cart.getItems()) {
+            Restaurant owner = findOwningRestaurant(cartItem.getMenuItem().getItemId(), restaurants);
+            if (owner == null) {
+                throw new ItemNotFoundException(
+                        "Restaurant for item \"" + cartItem.getMenuItem().getName() + "\" could not be found."
+                );
+            }
+            grouped.computeIfAbsent(owner, key -> new ArrayList<>()).add(cartItem);
+        }
+        return grouped;
+    }
+
+    static Restaurant findOwningRestaurant(String itemId, List<Restaurant> restaurants) {
+        if (itemId == null || restaurants == null) {
+            return null;
+        }
+        for (Restaurant restaurant : restaurants) {
+            try {
+                restaurant.getMenu().findItem(itemId);
+                return restaurant;
+            } catch (ItemNotFoundException ignored) {
+                // Continue searching other restaurants for the item's owner.
+            }
+        }
+        return null;
     }
 
     static Restaurant resolveCartRestaurant(Cart cart, Restaurant sessionRestaurant, List<Restaurant> restaurants) {
@@ -542,5 +643,74 @@ public class CartCheckoutController {
         }
         orderService.payOrder(order, gateway);
         return order;
+    }
+
+    static List<Order> checkoutOrders(
+            OrderService orderService,
+            DataStore dataStore,
+            Customer customer,
+            Cart cart,
+            String deliveryAddress,
+            String voucherCode,
+            IPaymentGateway gateway
+    ) throws EmptyCartException, ItemNotFoundException, InvalidVoucherException {
+        if (orderService == null || dataStore == null || customer == null) {
+            throw new IllegalArgumentException("OrderService, DataStore, and Customer must not be null.");
+        }
+        if (cart == null || cart.isEmpty()) {
+            throw new EmptyCartException();
+        }
+
+        Map<Restaurant, List<CartItem>> grouped = groupCartItemsByRestaurant(cart, dataStore.getRestaurants());
+
+        // Atomic pre-validation across every store before creating any order.
+        for (Map.Entry<Restaurant, List<CartItem>> entry : grouped.entrySet()) {
+            Restaurant store = entry.getKey();
+            for (CartItem item : entry.getValue()) {
+                MenuItem menuItem = store.getMenu().findItem(item.getMenuItem().getItemId());
+                if (!menuItem.isAvailable()) {
+                    throw new ItemNotFoundException(menuItem.getName() + " is currently unavailable");
+                }
+            }
+        }
+
+        Voucher validatedVoucher = null;
+        if (voucherCode != null && !voucherCode.trim().isEmpty()) {
+            validatedVoucher = validateVoucher(dataStore, voucherCode);
+        }
+
+        Restaurant voucherTarget = null;
+        if (validatedVoucher != null) {
+            double maxSubtotal = -1.0;
+            for (Map.Entry<Restaurant, List<CartItem>> entry : grouped.entrySet()) {
+                double groupSubtotal = entry.getValue().stream().mapToDouble(CartItem::getSubtotal).sum();
+                if (groupSubtotal > maxSubtotal) {
+                    maxSubtotal = groupSubtotal;
+                    voucherTarget = entry.getKey();
+                }
+            }
+        }
+
+        List<Order> createdOrders = new ArrayList<>();
+        for (Map.Entry<Restaurant, List<CartItem>> entry : grouped.entrySet()) {
+            Restaurant store = entry.getKey();
+            Cart storeCart = new Cart();
+            for (CartItem item : entry.getValue()) {
+                try {
+                    storeCart.addItem(item.getMenuItem(), item.getQuantity());
+                } catch (InvalidQuantityException e) {
+                    throw new IllegalStateException("Invalid quantity in cart for " + item.getMenuItem().getName(), e);
+                }
+            }
+            Order order = orderService.placeOrder(customer, store, storeCart, deliveryAddress);
+            if (validatedVoucher != null && store == voucherTarget) {
+                orderService.applyVoucher(order, validatedVoucher.getCode());
+            }
+            orderService.payOrder(order, gateway);
+            createdOrders.add(order);
+        }
+
+        cart.clear();
+        return createdOrders;
     }
 }

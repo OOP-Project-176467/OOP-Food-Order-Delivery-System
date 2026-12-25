@@ -5,6 +5,8 @@ import com.fooddelivery.exception.InvalidQuantityException;
 import com.fooddelivery.exception.ItemNotFoundException;
 import com.fooddelivery.model.order.Cart;
 import com.fooddelivery.model.order.CartItem;
+import com.fooddelivery.model.order.Order;
+import com.fooddelivery.model.payment.Review;
 import com.fooddelivery.model.restaurant.MenuItem;
 import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.User;
@@ -19,19 +21,30 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * Controller for CustomerMainView.fxml handling restaurant browsing, menu filtering, and adding items to cart.
  */
 public class CustomerMainController {
+    private static final DateTimeFormatter REVIEW_DATE_FORMAT =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     @FXML
     private Label welcomeLabel;
@@ -65,6 +78,21 @@ public class CustomerMainController {
 
     @FXML
     private Label selectedRestaurantAddressLabel;
+
+    @FXML
+    private TabPane restaurantTabPane;
+
+    @FXML
+    private Tab menuTab;
+
+    @FXML
+    private Tab reviewsTab;
+
+    @FXML
+    private Label reviewsSummaryLabel;
+
+    @FXML
+    private ListView<Order> reviewsListView;
 
     @FXML
     private TextField menuSearchField;
@@ -111,6 +139,7 @@ public class CustomerMainController {
 
         setupRestaurantListView();
         setupMenuTableView();
+        setupReviewsListView();
 
         searchField.textProperty().addListener((obs, oldVal, newVal) -> refreshRestaurantList(newVal));
         menuSearchField.textProperty().addListener((obs, oldVal, newVal) -> refreshMenuTable());
@@ -156,21 +185,6 @@ public class CustomerMainController {
         if (cart == null) {
             AlertHelper.showError("Session Error", "Please sign in as a customer to add items to the cart.");
             return;
-        }
-
-        Restaurant activeRestaurant = session.getCurrentRestaurant();
-        if (!cart.isEmpty() && activeRestaurant != null
-                && !activeRestaurant.getRestaurantId().equals(selectedRestaurant.getRestaurantId())) {
-            boolean switchConfirmed = AlertHelper.showConfirmation(
-                    "Switch Restaurant?",
-                    "Your cart currently has items from \"" + activeRestaurant.getName()
-                            + "\". Clear the current cart and start a new order from \""
-                            + selectedRestaurant.getName() + "\"?"
-            );
-            if (!switchConfirmed) {
-                return;
-            }
-            cart.clear();
         }
 
         try {
@@ -231,6 +245,50 @@ public class CustomerMainController {
         restaurantListView.getSelectionModel().selectedItemProperty().addListener((obs, oldRes, newRes) -> {
             updateSelectedRestaurantHeader(newRes);
             refreshMenuTable();
+            refreshReviewsList(newRes);
+        });
+    }
+
+    private void setupReviewsListView() {
+        reviewsListView.setPlaceholder(new Label("No customer reviews for this restaurant yet."));
+        reviewsListView.setCellFactory(listView -> new ListCell<>() {
+            @Override
+            protected void updateItem(Order order, boolean empty) {
+                super.updateItem(order, empty);
+                if (empty || order == null || order.getReview() == null) {
+                    setText(null);
+                    setGraphic(null);
+                    return;
+                }
+                Review review = order.getReview();
+                String reviewerName = order.getCustomer() != null ? order.getCustomer().getUserName() : "Customer";
+
+                Label userLabel = new Label(reviewerName);
+                userLabel.setStyle("-fx-font-weight: bold; -fx-font-size: 13.5px; -fx-text-fill: #111827;");
+
+                Label starsLabel = new Label(formatStarRating(review.getRating()));
+                starsLabel.setStyle("-fx-font-weight: bold; -fx-font-size: 12.5px; -fx-text-fill: #B45309;");
+
+                Region spacer = new Region();
+                HBox.setHgrow(spacer, Priority.ALWAYS);
+
+                Label dateLabel = new Label(review.getCreatedAt().format(REVIEW_DATE_FORMAT));
+                dateLabel.setStyle("-fx-font-size: 11.5px; -fx-text-fill: #64748B;");
+
+                HBox header = new HBox(8.0, userLabel, starsLabel, spacer, dateLabel);
+
+                String rawComment = review.getComment();
+                boolean hasComment = rawComment != null && !rawComment.isBlank();
+                Label commentLabel = new Label(hasComment ? rawComment : "No written comment.");
+                commentLabel.setWrapText(true);
+                commentLabel.setStyle(hasComment
+                        ? "-fx-font-size: 13px; -fx-text-fill: #334155;"
+                        : "-fx-font-size: 12.5px; -fx-text-fill: #94A3B8; -fx-font-style: italic;");
+
+                VBox box = new VBox(4.0, header, commentLabel);
+                setGraphic(box);
+                setText(null);
+            }
         });
     }
 
@@ -265,6 +323,7 @@ public class CustomerMainController {
             restaurantListView.getSelectionModel().clearSelection();
             updateSelectedRestaurantHeader(null);
             refreshMenuTable();
+            refreshReviewsList(null);
             return;
         }
 
@@ -308,6 +367,35 @@ public class CustomerMainController {
         }
     }
 
+    private void refreshReviewsList(Restaurant restaurant) {
+        if (restaurant == null) {
+            reviewsTab.setText("Reviews (0)");
+            reviewsSummaryLabel.setText("Select a restaurant to view customer reviews.");
+            reviewsListView.getItems().clear();
+            return;
+        }
+
+        List<Order> reviewedOrders = DataStore.getInstance()
+                .findReviewedOrdersByRestaurant(restaurant.getRestaurantId());
+        reviewsTab.setText("Reviews (" + reviewedOrders.size() + ")");
+        if (reviewedOrders.isEmpty()) {
+            reviewsSummaryLabel.setText("No customer reviews yet for this restaurant.");
+            reviewsListView.getItems().clear();
+            return;
+        }
+
+        double avg = reviewedOrders.stream()
+                .mapToInt(o -> o.getReview().getRating())
+                .average()
+                .orElse(restaurant.getRating());
+        reviewsSummaryLabel.setText(
+                "Average rating: ★ " + String.format(Locale.US, "%.1f", avg)
+                        + " from " + reviewedOrders.size()
+                        + (reviewedOrders.size() == 1 ? " customer review" : " customer reviews")
+        );
+        reviewsListView.setItems(FXCollections.observableArrayList(reviewedOrders));
+    }
+
     private void refreshCartSummary() {
         AppSession session = AppSession.getInstance();
         Cart cart = session.getCurrentCart();
@@ -318,10 +406,21 @@ public class CustomerMainController {
             cartSummaryLabel.setText("Cart is currently empty. Select a dish and click Add to Cart.");
             return;
         }
-        Restaurant activeRestaurant = session.getCurrentRestaurant();
-        String restaurantName = activeRestaurant != null ? activeRestaurant.getName() : "Selected restaurant";
+        List<Restaurant> storesInCart = findRestaurantsInCart(cart, DataStore.getInstance().getRestaurants());
+        String storeSummary;
+        if (storesInCart.isEmpty()) {
+            Restaurant activeRestaurant = session.getCurrentRestaurant();
+            storeSummary = activeRestaurant != null ? activeRestaurant.getName() : "Selected restaurant";
+        } else if (storesInCart.size() == 1) {
+            storeSummary = storesInCart.get(0).getName();
+        } else {
+            String names = storesInCart.stream()
+                    .map(Restaurant::getName)
+                    .collect(Collectors.joining(", "));
+            storeSummary = storesInCart.size() + " stores: " + names;
+        }
         cartSummaryLabel.setText(
-                "Current Cart (" + restaurantName + "): " + totalQty
+                "Current Cart (" + storeSummary + "): " + totalQty
                         + (totalQty == 1 ? " item" : " items")
                         + " • Subtotal: " + formatCurrency(cart.calculateTotal())
         );
@@ -421,6 +520,31 @@ public class CustomerMainController {
 
     static String formatCurrency(double amount) {
         return String.format(Locale.US, "%,.0f VND", amount);
+    }
+
+    static String formatStarRating(int rating) {
+        int clamped = Math.max(0, Math.min(5, rating));
+        return "★".repeat(clamped) + "☆".repeat(5 - clamped) + " (" + clamped + "/5)";
+    }
+
+    static List<Restaurant> findRestaurantsInCart(Cart cart, List<Restaurant> restaurants) {
+        if (cart == null || cart.isEmpty() || restaurants == null || restaurants.isEmpty()) {
+            return List.of();
+        }
+        Map<String, Restaurant> ordered = new LinkedHashMap<>();
+        for (CartItem cartItem : cart.getItems()) {
+            String itemId = cartItem.getMenuItem().getItemId();
+            for (Restaurant restaurant : restaurants) {
+                try {
+                    restaurant.getMenu().findItem(itemId);
+                    ordered.putIfAbsent(restaurant.getRestaurantId(), restaurant);
+                    break;
+                } catch (ItemNotFoundException ignored) {
+                    // Continue searching other restaurants.
+                }
+            }
+        }
+        return new ArrayList<>(ordered.values());
     }
 
     private static boolean containsIgnoreCase(String value, String lowerQuery) {

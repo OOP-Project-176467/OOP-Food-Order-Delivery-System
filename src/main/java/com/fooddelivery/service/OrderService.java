@@ -97,6 +97,18 @@ public class OrderService {
         }
         Review review = new Review(rating, comment);
         order.setReview(review);
+
+        List<Order> reviewedOrders = this.dataStore.findReviewedOrdersByRestaurant(
+                order.getRestaurant().getRestaurantId()
+        );
+        if (!reviewedOrders.isEmpty()) {
+            double avg = reviewedOrders.stream()
+                    .mapToInt(o -> o.getReview().getRating())
+                    .average()
+                    .orElse(order.getRestaurant().getRating());
+            float rounded = Math.round(avg * 10f) / 10f;
+            order.getRestaurant().setRating(rounded);
+        }
         return review;
     }
 
