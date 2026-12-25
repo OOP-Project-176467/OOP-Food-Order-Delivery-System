@@ -297,7 +297,7 @@ public class OrderTrackingController {
     }
 
     static String describeItem(OrderItem item) {
-        return item.getQuantity() + " × " + item.getMenuItem().getName()
+        return item.getQuantity() + " × " + item.getItemName()
                 + "  —  " + FormatUtil.formatCurrency(item.getSubtotal());
     }
 

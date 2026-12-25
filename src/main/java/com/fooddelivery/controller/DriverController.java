@@ -146,7 +146,7 @@ public class DriverController {
                 ? "Already paid online"
                 : FormatUtil.formatCurrency(order.getTotalAmount()) + " (cash)");
         deliveryItemsList.getItems().setAll(order.getItems().stream()
-                .map(item -> item.getQuantity() + " × " + item.getMenuItem().getName())
+                .map(item -> item.getQuantity() + " × " + item.getItemName())
                 .collect(Collectors.toList()));
     }
 

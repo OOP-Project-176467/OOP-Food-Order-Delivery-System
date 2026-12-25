@@ -320,7 +320,7 @@ public class SqliteRepository {
                 for (OrderItem item : order.getItems()) {
                     ps.setString(1, order.getOrderId());
                     ps.setString(2, item.getMenuItem().getItemId());
-                    ps.setString(3, item.getMenuItem().getName());
+                    ps.setString(3, item.getItemName());
                     ps.setInt(4, item.getQuantity());
                     ps.setDouble(5, item.getUnitPrice());
                     ps.addBatch();
@@ -451,7 +451,7 @@ public class SqliteRepository {
 
                 MenuItem menuItem = resolveMenuItem(restaurantsById.get(restaurantId), itemId, itemName, unitPrice);
                 itemsByOrderId.computeIfAbsent(orderId, k -> new ArrayList<>())
-                        .add(new OrderItem(menuItem, quantity, unitPrice));
+                        .add(new OrderItem(menuItem, quantity, unitPrice, itemName));
             }
         }
         return itemsByOrderId;

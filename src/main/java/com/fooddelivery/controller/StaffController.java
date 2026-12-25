@@ -250,7 +250,7 @@ public class StaffController {
                 : FormatUtil.formatStatus(payment.getStatus()) + " online");
         detailDriverLabel.setText(order.getDriver() == null ? "Not assigned" : order.getDriver().getUserName());
         detailItemsList.getItems().setAll(order.getItems().stream()
-                .map(item -> item.getQuantity() + " × " + item.getMenuItem().getName())
+                .map(item -> item.getQuantity() + " × " + item.getItemName())
                 .collect(Collectors.toList()));
         detailTotalLabel.setText(FormatUtil.formatCurrency(order.getTotalAmount()));
 
