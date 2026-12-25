@@ -26,6 +26,7 @@ public class AdminService {
     public void setUserLocked(Admin currentAdmin, User target, boolean locked) throws InvalidOperationException {
         checkCanManage(currentAdmin, target, locked ? "lock" : "unlock");
         target.setLocked(locked);
+        this.dataStore.updateUser(target);
     }
 
     public void deleteUser(Admin currentAdmin, User target) throws InvalidOperationException {

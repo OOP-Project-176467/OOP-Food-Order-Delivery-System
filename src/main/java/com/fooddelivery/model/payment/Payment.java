@@ -34,6 +34,35 @@ public class Payment {
         this.amount = amount;
         this.paymentDate = LocalDateTime.now();
         this.status = STATUS_PENDING;
+        syncPaymentCount(paymentId);
+    }
+
+    private Payment(String paymentId, double amount, LocalDateTime paymentDate, String status) {
+        if (paymentId == null || paymentId.isBlank()) {
+            throw new IllegalArgumentException("PaymentId must not be left blank.");
+        }
+        if (amount < 0) {
+            throw new IllegalArgumentException("Payment amount must not be negative.");
+        }
+        this.paymentId = paymentId;
+        this.amount = amount;
+        this.paymentDate = paymentDate == null ? LocalDateTime.now() : paymentDate;
+        this.status = (status == null || status.isBlank()) ? STATUS_PENDING : status;
+        syncPaymentCount(paymentId);
+    }
+
+    public static Payment reconstitute(String paymentId, double amount, LocalDateTime paymentDate, String status) {
+        return new Payment(paymentId, amount, paymentDate, status);
+    }
+
+    private static void syncPaymentCount(String paymentId) {
+        if (paymentId != null && paymentId.startsWith("PAY_")) {
+            try {
+                paymentCount = Math.max(paymentCount, Integer.parseInt(paymentId.substring("PAY_".length())));
+            } catch (NumberFormatException ignored) {
+                // Non-numeric custom payment IDs leave counter unchanged.
+            }
+        }
     }
 
     public boolean makePayment(IPaymentGateway gateway) {

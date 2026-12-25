@@ -55,6 +55,50 @@ public class Order {
         this.status = STATUS_PENDING;
     }
 
+    private Order(String orderId, LocalDateTime orderDate, Customer customer, Restaurant restaurant,
+                  String deliveryAddress, List<OrderItem> items, String status,
+                  Voucher voucher, Payment payment, Review review) {
+        if (orderId == null || orderId.isBlank()) {
+            throw new IllegalArgumentException("Order ID must not be blank");
+        }
+        if (customer == null || restaurant == null) {
+            throw new IllegalArgumentException("Customer and restaurant must not be null");
+        }
+        if (deliveryAddress == null || deliveryAddress.isBlank()) {
+            throw new IllegalArgumentException("Delivery address must not be blank");
+        }
+        if (items == null || items.isEmpty()) {
+            throw new IllegalArgumentException("Order must contain at least one item");
+        }
+        this.orderId = orderId;
+        this.orderDate = orderDate == null ? LocalDateTime.now() : orderDate;
+        this.customer = customer;
+        this.restaurant = restaurant;
+        this.deliveryAddress = deliveryAddress.trim();
+        this.items.addAll(items);
+        this.status = (status == null || status.isBlank()) ? STATUS_PENDING : status;
+        this.voucher = voucher;
+        this.payment = payment;
+        this.review = review;
+        syncOrderCount(orderId);
+    }
+
+    public static Order reconstitute(String orderId, LocalDateTime orderDate, Customer customer, Restaurant restaurant,
+                                     String deliveryAddress, List<OrderItem> items, String status,
+                                     Voucher voucher, Payment payment, Review review) {
+        return new Order(orderId, orderDate, customer, restaurant, deliveryAddress, items, status, voucher, payment, review);
+    }
+
+    private static void syncOrderCount(String orderId) {
+        if (orderId != null && orderId.startsWith("ORD_")) {
+            try {
+                orderCount = Math.max(orderCount, Integer.parseInt(orderId.substring("ORD_".length())));
+            } catch (NumberFormatException ignored) {
+                // Non-numeric custom order IDs leave counter unchanged.
+            }
+        }
+    }
+
     public double applyVoucher(Voucher voucher) throws InvalidVoucherException {
         if (!STATUS_PENDING.equals(this.status)) {
             throw new InvalidVoucherException("Voucher can only be applied to a pending order");

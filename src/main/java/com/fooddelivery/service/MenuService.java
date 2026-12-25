@@ -41,6 +41,7 @@ public class MenuService {
             throw new InvalidOperationException("You are already working at another restaurant");
         }
         staff.setRestaurantId(restaurant.getRestaurantId());
+        this.dataStore.updateUser(staff);
     }
 
     public MenuItem addMenuItem(Restaurant restaurant, String name, String description, String priceText,
@@ -50,6 +51,7 @@ public class MenuService {
         double price = parsePrice(priceText);
         MenuItem item = new MenuItem(this.dataStore.nextMenuItemId(), validName, normalize(description), price, available);
         restaurant.getMenu().addItem(item);
+        this.dataStore.persistMenuItem(restaurant, item);
         return item;
     }
 
@@ -64,12 +66,14 @@ public class MenuService {
         item.setDescription(normalize(description));
         item.setPrice(price);
         item.setAvailable(available);
+        this.dataStore.persistMenuItem(restaurant, item);
         return item;
     }
 
     public void removeMenuItem(Restaurant restaurant, String itemId) throws ItemNotFoundException {
         requireRestaurant(restaurant);
         restaurant.getMenu().removeItem(itemId);
+        this.dataStore.persistMenuItemDeletion(itemId);
     }
 
     static String validateName(String name) throws InvalidInputException {

@@ -56,7 +56,7 @@ public class OrderService {
                 ? customer.getDeliveryAddress()
                 : deliveryAddress;
         Order order = new Order(customer, restaurant, address, orderItems);
-        this.dataStore.getOrders().add(order);
+        this.dataStore.saveOrder(order);
         cart.clear();
         return order;
     }
@@ -65,7 +65,9 @@ public class OrderService {
         requireOrder(order);
         Voucher voucher = this.dataStore.findVoucherByCode(voucherCode)
                 .orElseThrow(() -> new InvalidVoucherException("Voucher " + voucherCode + " does not exist"));
-        return order.applyVoucher(voucher);
+        double updatedTotal = order.applyVoucher(voucher);
+        this.dataStore.updateOrder(order);
+        return updatedTotal;
     }
 
     public boolean payOrder(Order order, IPaymentGateway gateway) {
@@ -79,12 +81,14 @@ public class OrderService {
         if (success) {
             order.updateStatus(Order.STATUS_CONFIRMED);
         }
+        this.dataStore.updateOrder(order);
         return success;
     }
 
     public void updateOrderStatus(Order order, String newStatus) {
         requireOrder(order);
         order.updateStatus(newStatus);
+        this.dataStore.updateOrder(order);
     }
 
     public Review submitReview(Order order, int rating, String comment) {
@@ -108,7 +112,9 @@ public class OrderService {
                     .orElse(order.getRestaurant().getRating());
             float rounded = Math.round(avg * 10f) / 10f;
             order.getRestaurant().setRating(rounded);
+            this.dataStore.saveRestaurant(order.getRestaurant());
         }
+        this.dataStore.updateOrder(order);
         return review;
     }
 
@@ -122,6 +128,7 @@ public class OrderService {
                     + order.getStatus() + ")");
         }
         order.updateStatus(Order.STATUS_PREPARING);
+        this.dataStore.updateOrder(order);
     }
 
     /** Food is cooked and waits for a driver (PREPARING -> READY). */
@@ -132,6 +139,7 @@ public class OrderService {
                     + order.getStatus() + ")");
         }
         order.updateStatus(Order.STATUS_READY);
+        this.dataStore.updateOrder(order);
     }
 
     /** Restaurant rejects an order that has not been started yet (PENDING/CONFIRMED -> CANCELLED). */
@@ -142,6 +150,7 @@ public class OrderService {
                     + order.getStatus() + ")");
         }
         order.updateStatus(Order.STATUS_CANCELLED);
+        this.dataStore.updateOrder(order);
     }
 
     // ---------------------------------------------------------------- Driver workflow
@@ -152,6 +161,7 @@ public class OrderService {
             throw new InvalidOperationException("Finish your current delivery before taking new orders");
         }
         driver.setAvailable(available);
+        this.dataStore.updateUser(driver);
     }
 
     public Order getCurrentDelivery(Driver driver) {
@@ -182,6 +192,8 @@ public class OrderService {
         order.setDriver(driver);
         order.updateStatus(Order.STATUS_DELIVERING);
         driver.setAvailable(false);
+        this.dataStore.updateOrder(order);
+        this.dataStore.updateUser(driver);
     }
 
     /** Driver hands the food to the customer (DELIVERING -> DELIVERED). */
@@ -197,6 +209,8 @@ public class OrderService {
         }
         order.updateStatus(Order.STATUS_DELIVERED);
         driver.setAvailable(true);
+        this.dataStore.updateOrder(order);
+        this.dataStore.updateUser(driver);
     }
 
     private void requireDriver(Driver driver) {
