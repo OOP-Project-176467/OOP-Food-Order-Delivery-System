@@ -197,6 +197,50 @@ class SqliteWorkflowPersistenceTest {
     }
 
     @Test
+    void testRemoveThenAddMenuItem_AfterRestart_ShouldNotReuseIdOrChangeOrderHistory() throws Exception {
+        Customer customer = (Customer) store.authenticate("customer", DataStore.DEFAULT_PASSWORD);
+        Restaurant restaurant = store.findRestaurantById("RES_2").orElseThrow();
+        Cart cart = new Cart();
+        cart.addItem(restaurant.getMenu().findItem("ITEM_6"), 1);
+        Order order = orderService.placeOrder(customer, restaurant, cart, null);
+        MenuService menuService = new MenuService(store);
+
+        menuService.removeMenuItem(restaurant, "ITEM_6");
+        MenuItem added = menuService.addMenuItem(restaurant, "Banh mi", "Bread", "20000", true);
+
+        assertNotEquals("ITEM_6", added.getItemId());
+        Order reloaded = openStore().findOrderById(order.getOrderId()).orElseThrow();
+        assertEquals("Tra da", reloaded.getItems().get(0).getItemName());
+    }
+
+    @Test
+    void testRenameMenuItem_AfterRestart_ShouldKeepOriginalNameInOrderHistory() throws Exception {
+        Order order = placeReadyOrder();
+        Restaurant restaurant = order.getRestaurant();
+
+        new MenuService(store).updateMenuItem(restaurant, "ITEM_1", "Pho bo moi", "New", "70000", true);
+
+        assertEquals("Pho bo", order.getItems().get(0).getItemName());
+        Order reloaded = openStore().findOrderById(order.getOrderId()).orElseThrow();
+        assertEquals("Pho bo", reloaded.getItems().get(0).getItemName());
+        assertEquals(45000, reloaded.getItems().get(0).getUnitPrice());
+    }
+
+    @Test
+    void testDeleteVoucher_UsedByOrder_ShouldThrowAndKeepVoucher() throws Exception {
+        Order order = placeReadyOrder();
+        Customer customer = order.getCustomer();
+        Restaurant restaurant = order.getRestaurant();
+        Cart cart = new Cart();
+        cart.addItem(restaurant.getMenu().findItem("ITEM_2"), 1);
+        Order withVoucher = orderService.placeOrder(customer, restaurant, cart, null);
+        orderService.applyVoucher(withVoucher, "WELCOME10");
+
+        assertThrows(IllegalStateException.class, () -> store.deleteVoucher("welcome10"));
+        assertTrue(openStore().findVoucherByCode("WELCOME10").isPresent());
+    }
+
+    @Test
     void testOpen_DatabaseCreatedWithOldSchema_ShouldAddMissingColumns() throws Exception {
         DatabaseManager oldDb = DatabaseManager.forFile(tempDir.resolve("old.db"));
         oldDb.execute(conn -> {
