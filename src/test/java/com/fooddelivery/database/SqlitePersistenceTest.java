@@ -204,4 +204,37 @@ class SqlitePersistenceTest {
 
         assertEquals(DatabaseManager.DEFAULT_DB_URL, DatabaseManager.resolveJdbcUrl(tempDir.resolve("missing.properties")));
     }
+
+    @Test
+    void testUpdateAndDeleteVoucher_ReferencedByOrder_ShouldPreserveHistoricalOrderDiscountAcrossRestarts() throws Exception {
+        Path dbFile = tempDir.resolve("voucher_snapshot.db");
+        DataStore store = new DataStore(DatabaseManager.forFile(dbFile));
+        OrderService service = new OrderService(store);
+
+        Customer customer = (Customer) store.authenticate("customer", DataStore.DEFAULT_PASSWORD);
+        Restaurant restaurant = store.findRestaurantById("RES_1").orElseThrow();
+        Cart cart = new Cart();
+        cart.addItem(restaurant.getMenu().findItem("ITEM_1"), 2); // 90,000
+        Order order = service.placeOrder(customer, restaurant, cart, null);
+        service.applyVoucher(order, "WELCOME10"); // -10,000 => 80,000
+        service.payOrder(order, new ExternalPaymentGateway("VNPay"));
+
+        // Update voucher discount and restart -> historical order must retain original 10,000 discount.
+        store.saveVoucher(new Voucher("WELCOME10", 30000, LocalDate.now().plusMonths(6)));
+        DataStore afterUpdate = new DataStore(DatabaseManager.forFile(dbFile));
+        Order reloadedAfterUpdate = afterUpdate.findOrderById(order.getOrderId()).orElseThrow();
+        assertEquals(30000, afterUpdate.findVoucherByCode("WELCOME10").orElseThrow().getDiscountAmount());
+        assertEquals(10000, reloadedAfterUpdate.getDiscount());
+        assertEquals(80000, reloadedAfterUpdate.getTotalAmount());
+        assertEquals(80000, reloadedAfterUpdate.getPayment().getAmount());
+
+        // Delete referenced voucher (no FK failure) and restart -> historical discount and total remain intact.
+        assertDoesNotThrow(() -> afterUpdate.deleteVoucher("WELCOME10"));
+        DataStore afterDelete = new DataStore(DatabaseManager.forFile(dbFile));
+        assertTrue(afterDelete.findVoucherByCode("WELCOME10").isEmpty());
+        Order reloadedAfterDelete = afterDelete.findOrderById(order.getOrderId()).orElseThrow();
+        assertNull(reloadedAfterDelete.getVoucher());
+        assertEquals(10000, reloadedAfterDelete.getDiscount());
+        assertEquals(80000, reloadedAfterDelete.getTotalAmount());
+    }
 }

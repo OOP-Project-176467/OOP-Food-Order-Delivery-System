@@ -86,6 +86,16 @@ public class OrderService {
         return voucher;
     }
 
+    public Voucher validateVoucherForCustomer(Customer customer, String rawCode) throws InvalidVoucherException {
+        Voucher voucher = validateVoucher(rawCode);
+        if (customer != null && this.dataStore.hasCustomerUsedVoucher(customer, voucher.getCode())) {
+            throw new InvalidVoucherException(
+                    "You have already used voucher \"" + voucher.getCode() + "\"."
+            );
+        }
+        return voucher;
+    }
+
     public static double calculateDiscount(double subtotal, Voucher voucher) {
         if (voucher == null || subtotal <= 0) {
             return 0.0;
@@ -166,7 +176,7 @@ public class OrderService {
 
         Voucher validatedVoucher = null;
         if (voucherCode != null && !voucherCode.trim().isEmpty()) {
-            validatedVoucher = validateVoucher(voucherCode);
+            validatedVoucher = validateVoucherForCustomer(customer, voucherCode);
         }
 
         Order order = placeOrder(customer, targetRestaurant, cart, deliveryAddress);
@@ -206,7 +216,7 @@ public class OrderService {
 
         Voucher validatedVoucher = null;
         if (voucherCode != null && !voucherCode.trim().isEmpty()) {
-            validatedVoucher = validateVoucher(voucherCode);
+            validatedVoucher = validateVoucherForCustomer(customer, voucherCode);
         }
 
         Restaurant voucherTarget = null;
@@ -248,6 +258,11 @@ public class OrderService {
         requireOrder(order);
         Voucher voucher = this.dataStore.findVoucherByCode(voucherCode)
                 .orElseThrow(() -> new InvalidVoucherException("Voucher " + voucherCode + " does not exist"));
+        if (this.dataStore.hasCustomerUsedVoucher(order.getCustomer(), voucher.getCode(), order.getOrderId())) {
+            throw new InvalidVoucherException(
+                    "You have already used voucher \"" + voucher.getCode() + "\"."
+            );
+        }
         double updatedTotal = order.applyVoucher(voucher);
         this.dataStore.updateOrder(order);
         return updatedTotal;

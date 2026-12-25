@@ -71,6 +71,17 @@ class OrderTest {
     }
 
     @Test
+    void testApplyVoucher_VoucherMutatedLater_ShouldPreserveOriginalSnapshotDiscount() throws InvalidVoucherException {
+        Voucher voucher = new Voucher("SALE", 10000, LocalDate.now().plusDays(1));
+        order.applyVoucher(voucher);
+
+        voucher.setDiscountAmount(50000);
+
+        assertEquals(10000, order.getDiscount());
+        assertEquals(80000, order.getTotalAmount());
+    }
+
+    @Test
     void testUpdateStatus_FullFlow_ShouldReachDelivered() {
         order.updateStatus(Order.STATUS_CONFIRMED);
         order.updateStatus(Order.STATUS_PREPARING);

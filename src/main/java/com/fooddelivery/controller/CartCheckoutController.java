@@ -147,6 +147,19 @@ public class CartCheckoutController {
             deliveryAddressField.setText(customer.getDeliveryAddress());
         }
 
+        voucherCodeField.textProperty().addListener((obs, oldVal, newVal) -> {
+            String trimmed = newVal == null ? "" : newVal.trim();
+            if (this.appliedVoucher != null && !this.appliedVoucher.getCode().equalsIgnoreCase(trimmed)) {
+                this.appliedVoucher = null;
+                removeVoucherButton.setVisible(false);
+                removeVoucherButton.setManaged(false);
+                hideVoucherStatus();
+                refreshPriceSummary(AppSession.getInstance().getCurrentCart());
+            } else if (this.appliedVoucher == null) {
+                hideVoucherStatus();
+            }
+        });
+
         setupCartTableView();
         refreshCartView();
     }
@@ -241,14 +254,11 @@ public class CartCheckoutController {
             return;
         }
 
+        Customer customer = AppSession.getInstance().getCurrentUser() instanceof Customer c ? c : null;
         try {
-            Voucher voucher = this.orderService.validateVoucher(voucherCodeField.getText());
+            Voucher voucher = this.orderService.validateVoucherForCustomer(customer, voucherCodeField.getText());
             this.appliedVoucher = voucher;
             voucherCodeField.setText(voucher.getCode());
-            showVoucherStatus(
-                    "Applied " + voucher.getCode() + " (-" + FormatUtil.formatCurrency(voucher.getDiscountAmount()) + ")",
-                    false
-            );
             removeVoucherButton.setVisible(true);
             removeVoucherButton.setManaged(true);
             refreshPriceSummary(cart);
@@ -417,27 +427,34 @@ public class CartCheckoutController {
         double discount = this.orderService.calculateMultiStoreDiscount(cart, this.appliedVoucher);
         double total = this.orderService.calculateMultiStoreFinalTotal(cart, this.appliedVoucher);
 
+        if (this.appliedVoucher != null) {
+            showVoucherStatus(
+                    "Applied " + this.appliedVoucher.getCode() + " (-" + FormatUtil.formatCurrency(discount) + ")",
+                    false
+            );
+        }
+
         subtotalLabel.setText(FormatUtil.formatCurrency(subtotal));
         discountLabel.setText("-" + FormatUtil.formatCurrency(discount));
         totalLabel.setText(FormatUtil.formatCurrency(total));
     }
 
     private String resolveVoucherCodeForCheckout() {
-        String typed = voucherCodeField.getText();
-        if (typed != null && !typed.trim().isEmpty()) {
-            return typed.trim();
-        }
         return this.appliedVoucher != null ? this.appliedVoucher.getCode() : null;
     }
 
     private void clearAppliedVoucherState() {
         this.appliedVoucher = null;
         voucherCodeField.clear();
+        hideVoucherStatus();
+        removeVoucherButton.setVisible(false);
+        removeVoucherButton.setManaged(false);
+    }
+
+    private void hideVoucherStatus() {
         voucherStatusLabel.setText("");
         voucherStatusLabel.setVisible(false);
         voucherStatusLabel.setManaged(false);
-        removeVoucherButton.setVisible(false);
-        removeVoucherButton.setManaged(false);
     }
 
     private void showVoucherStatus(String message, boolean isError) {

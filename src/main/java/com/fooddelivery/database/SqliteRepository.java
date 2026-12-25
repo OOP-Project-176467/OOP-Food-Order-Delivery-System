@@ -225,12 +225,9 @@ public class SqliteRepository {
     }
 
     public void deleteVoucher(String code) {
-        String sql = "DELETE FROM vouchers WHERE code = ?";
-        this.databaseManager.execute(conn -> {
-            try (PreparedStatement ps = conn.prepareStatement(sql)) {
-                ps.setString(1, code);
-                ps.executeUpdate();
-            }
+        this.databaseManager.inTransaction(conn -> {
+            executeUpdate(conn, "UPDATE orders SET voucher_code = NULL WHERE UPPER(voucher_code) = UPPER(?)", code);
+            executeUpdate(conn, "DELETE FROM vouchers WHERE UPPER(code) = UPPER(?)", code);
         });
     }
 
@@ -259,7 +256,7 @@ public class SqliteRepository {
             Map<String, Review> reviewsByOrderId = loadReviews(conn);
 
             String sql = "SELECT order_id, order_date, customer_id, restaurant_id, "
-                    + "delivery_address, status, voucher_code, driver_id FROM orders ORDER BY rowid";
+                    + "delivery_address, status, voucher_code, discount_amount, driver_id FROM orders ORDER BY rowid";
             List<Order> orders = new ArrayList<>();
             try (PreparedStatement ps = conn.prepareStatement(sql);
                  ResultSet rs = ps.executeQuery()) {
@@ -273,6 +270,11 @@ public class SqliteRepository {
                     }
                     String voucherCode = rs.getString("voucher_code");
                     Voucher voucher = voucherCode == null ? null : vouchersByCode.get(voucherCode.toUpperCase());
+                    double discountAmount = rs.getDouble("discount_amount");
+                    if (discountAmount == 0.0 && voucher != null) {
+                        double subtotal = items.stream().mapToDouble(OrderItem::getSubtotal).sum();
+                        discountAmount = Math.min(voucher.getDiscountAmount(), subtotal);
+                    }
                     Order order = Order.reconstitute(
                             orderId,
                             LocalDateTime.parse(rs.getString("order_date")),
@@ -282,6 +284,7 @@ public class SqliteRepository {
                             items,
                             rs.getString("status"),
                             voucher,
+                            discountAmount,
                             paymentsByOrderId.get(orderId),
                             reviewsByOrderId.get(orderId)
                     );
@@ -295,7 +298,8 @@ public class SqliteRepository {
 
     public void insertOrder(Order order) {
         String orderSql = "INSERT INTO orders (order_id, order_date, customer_id, restaurant_id, "
-                + "delivery_address, status, voucher_code, driver_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+                + "delivery_address, status, voucher_code, discount_amount, driver_id) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
         String itemSql = "INSERT INTO order_items (order_id, item_id, item_name, quantity, unit_price) "
                 + "VALUES (?, ?, ?, ?, ?)";
 
@@ -312,7 +316,8 @@ public class SqliteRepository {
                 } else {
                     ps.setNull(7, Types.VARCHAR);
                 }
-                setNullableString(ps, 8, order.getDriver() == null ? null : order.getDriver().getUserId());
+                ps.setDouble(8, order.getDiscount());
+                setNullableString(ps, 9, order.getDriver() == null ? null : order.getDriver().getUserId());
                 ps.executeUpdate();
             }
 
@@ -338,8 +343,8 @@ public class SqliteRepository {
     }
 
     public void updateOrder(Order order) {
-        String orderSql = "UPDATE orders SET delivery_address = ?, status = ?, voucher_code = ?, driver_id = ? "
-                + "WHERE order_id = ?";
+        String orderSql = "UPDATE orders SET delivery_address = ?, status = ?, voucher_code = ?, "
+                + "discount_amount = ?, driver_id = ? WHERE order_id = ?";
         this.databaseManager.inTransaction(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(orderSql)) {
                 ps.setString(1, order.getDeliveryAddress());
@@ -349,8 +354,9 @@ public class SqliteRepository {
                 } else {
                     ps.setNull(3, Types.VARCHAR);
                 }
-                setNullableString(ps, 4, order.getDriver() == null ? null : order.getDriver().getUserId());
-                ps.setString(5, order.getOrderId());
+                ps.setDouble(4, order.getDiscount());
+                setNullableString(ps, 5, order.getDriver() == null ? null : order.getDriver().getUserId());
+                ps.setString(6, order.getOrderId());
                 ps.executeUpdate();
             }
 
