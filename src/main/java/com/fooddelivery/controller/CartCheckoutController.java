@@ -9,6 +9,7 @@ import com.fooddelivery.exception.ItemNotFoundException;
 import com.fooddelivery.model.order.Cart;
 import com.fooddelivery.model.order.CartItem;
 import com.fooddelivery.model.order.Order;
+import com.fooddelivery.model.payment.CashOnDeliveryGateway;
 import com.fooddelivery.model.payment.ExternalPaymentGateway;
 import com.fooddelivery.model.payment.IPaymentGateway;
 import com.fooddelivery.model.payment.Voucher;
@@ -303,7 +304,7 @@ public class CartCheckoutController {
         }
 
         String voucherToUse = resolveVoucherCodeForCheckout();
-        IPaymentGateway gateway = new ExternalPaymentGateway(gatewayName);
+        IPaymentGateway gateway = createGateway(gatewayName);
 
         try {
             List<Order> orders = this.orderService.checkoutOrders(
@@ -466,7 +467,8 @@ public class CartCheckoutController {
             return "Order ID: " + order.getOrderId()
                     + "\nRestaurant: " + order.getRestaurant().getName()
                     + "\nPayment Gateway: " + gatewayName
-                    + "\nTotal Paid: " + FormatUtil.formatCurrency(order.getTotalAmount())
+                    + (GATEWAY_COD.equals(gatewayName) ? "\nPay on Delivery: " : "\nTotal Paid: ")
+                    + FormatUtil.formatCurrency(order.getTotalAmount())
                     + "\nStatus: " + order.getStatus();
         }
         StringBuilder builder = new StringBuilder();
@@ -482,5 +484,11 @@ public class CartCheckoutController {
         builder.append("\n\nPayment Gateway: ").append(gatewayName)
                 .append("\nCombined Total: ").append(FormatUtil.formatCurrency(grandTotal));
         return builder.toString();
+    }
+
+    static IPaymentGateway createGateway(String gatewayName) {
+        return GATEWAY_COD.equals(gatewayName)
+                ? new CashOnDeliveryGateway()
+                : new ExternalPaymentGateway(gatewayName);
     }
 }

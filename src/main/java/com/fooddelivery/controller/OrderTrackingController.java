@@ -290,6 +290,9 @@ public class OrderTrackingController {
         if (payment == null) {
             return "Not paid (pay on delivery)";
         }
-        return FormatUtil.formatStatus(payment.getStatus()) + " • " + FormatUtil.formatCurrency(payment.getAmount());
+        String status = Payment.STATUS_PENDING.equals(payment.getStatus())
+                ? "Cash on delivery"
+                : FormatUtil.formatStatus(payment.getStatus());
+        return status + " • " + FormatUtil.formatCurrency(payment.getAmount());
     }
 }

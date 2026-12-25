@@ -3,6 +3,9 @@ package com.fooddelivery.service;
 import com.fooddelivery.exception.InvalidOperationException;
 import com.fooddelivery.model.order.Cart;
 import com.fooddelivery.model.order.Order;
+import com.fooddelivery.model.payment.CashOnDeliveryGateway;
+import com.fooddelivery.model.payment.ExternalPaymentGateway;
+import com.fooddelivery.model.payment.Payment;
 import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.Customer;
 import com.fooddelivery.model.user.Driver;
@@ -172,5 +175,50 @@ class OrderServiceWorkflowTest {
 
         assertThrows(IllegalArgumentException.class, () -> orderService.submitReview(order, 0, "Bad"));
         assertNull(order.getReview());
+    }
+
+    @Test
+    void testPayOrder_CashOnDelivery_ShouldStayPendingUntilDelivered() throws Exception {
+        Order order = newOrder();
+
+        assertTrue(orderService.payOrder(order, new CashOnDeliveryGateway()));
+        assertEquals(Order.STATUS_CONFIRMED, order.getStatus());
+        assertEquals(Payment.STATUS_PENDING, order.getPayment().getStatus());
+
+        orderService.acceptOrder(order);
+        orderService.markOrderReady(order);
+        orderService.setDriverAvailability(driver, true);
+        orderService.deliverOrder(driver, order);
+        assertEquals(Payment.STATUS_PENDING, order.getPayment().getStatus());
+
+        orderService.completeDelivery(driver, order);
+        assertEquals(Payment.STATUS_COMPLETED, order.getPayment().getStatus());
+        dataStore.reloadFromDatabase();
+        assertEquals(Payment.STATUS_COMPLETED,
+                dataStore.findOrderById(order.getOrderId()).orElseThrow().getPayment().getStatus());
+    }
+
+    @Test
+    void testRejectOrder_PaidOnline_ShouldRefundAndPersist() throws Exception {
+        Order order = newOrder();
+        orderService.payOrder(order, new ExternalPaymentGateway());
+
+        orderService.rejectOrder(order);
+
+        assertEquals(Payment.STATUS_REFUNDED, order.getPayment().getStatus());
+        dataStore.reloadFromDatabase();
+        assertEquals(Payment.STATUS_REFUNDED,
+                dataStore.findOrderById(order.getOrderId()).orElseThrow().getPayment().getStatus());
+    }
+
+    @Test
+    void testRejectOrder_CashOnDelivery_ShouldNotRefund() throws Exception {
+        Order order = newOrder();
+        orderService.payOrder(order, new CashOnDeliveryGateway());
+
+        orderService.rejectOrder(order);
+
+        assertEquals(Order.STATUS_CANCELLED, order.getStatus());
+        assertEquals(Payment.STATUS_PENDING, order.getPayment().getStatus());
     }
 }

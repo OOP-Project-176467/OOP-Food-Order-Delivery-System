@@ -5,6 +5,7 @@ public class Payment {
     public static final String STATUS_PENDING = "PENDING";
     public static final String STATUS_COMPLETED = "COMPLETED";
     public static final String STATUS_FAILED = "FAILED";
+    public static final String STATUS_REFUNDED = "REFUNDED";
 
     private static int paymentCount = 0;
 
@@ -74,6 +75,15 @@ public class Payment {
         this.paymentDate = LocalDateTime.now();
         this.status = success ? STATUS_COMPLETED : STATUS_FAILED;
         return success;
+    }
+
+    /** Returns the money of a completed payment to the customer (COMPLETED -> REFUNDED). */
+    public void refund() {
+        if (!STATUS_COMPLETED.equals(this.status)) {
+            throw new IllegalStateException("Only completed payments can be refunded (current status: "
+                    + this.status + ")");
+        }
+        this.status = STATUS_REFUNDED;
     }
 
     static void resetPaymentCount() {

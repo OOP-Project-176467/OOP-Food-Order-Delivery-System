@@ -65,4 +65,23 @@ class PaymentTest {
     void testConstructor_NegativeAmount_ShouldThrowException() {
         assertThrows(IllegalArgumentException.class, () -> new Payment(-10000));
     }
+
+    @Test
+    void testRefund_CompletedPayment_ShouldBeRefunded() {
+        Payment payment = new Payment(50000);
+        payment.makePayment(new ExternalPaymentGateway());
+
+        payment.refund();
+
+        assertEquals(Payment.STATUS_REFUNDED, payment.getStatus());
+        assertThrows(IllegalStateException.class, payment::refund);
+    }
+
+    @Test
+    void testRefund_PendingPayment_ShouldThrowException() {
+        Payment payment = new Payment(50000);
+
+        assertThrows(IllegalStateException.class, payment::refund);
+        assertEquals(Payment.STATUS_PENDING, payment.getStatus());
+    }
 }

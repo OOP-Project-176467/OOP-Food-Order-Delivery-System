@@ -10,6 +10,7 @@ import com.fooddelivery.model.order.Cart;
 import com.fooddelivery.model.order.CartItem;
 import com.fooddelivery.model.order.Order;
 import com.fooddelivery.model.order.OrderItem;
+import com.fooddelivery.model.payment.CashOnDeliveryGateway;
 import com.fooddelivery.model.payment.IPaymentGateway;
 import com.fooddelivery.model.payment.Payment;
 import com.fooddelivery.model.payment.Review;
@@ -253,6 +254,10 @@ public class OrderService {
         return updatedTotal;
     }
 
+    /**
+     * Pays a new order. Online payments are charged immediately; cash on delivery confirms the order
+     * but keeps the payment PENDING until {@link #completeDelivery(Driver, Order)}.
+     */
     public boolean payOrder(Order order, IPaymentGateway gateway) {
         requireOrder(order);
         if (!Order.STATUS_PENDING.equals(order.getStatus())) {
@@ -260,7 +265,8 @@ public class OrderService {
         }
         Payment payment = new Payment(order.getTotalAmount());
         order.setPayment(payment);
-        boolean success = payment.makePayment(gateway);
+        boolean payLater = gateway != null && gateway.isPaidOnDelivery();
+        boolean success = payLater || payment.makePayment(gateway);
         if (success) {
             order.updateStatus(Order.STATUS_CONFIRMED);
         }
@@ -271,6 +277,9 @@ public class OrderService {
     public void updateOrderStatus(Order order, String newStatus) {
         requireOrder(order);
         order.updateStatus(newStatus);
+        if (Order.STATUS_CANCELLED.equals(newStatus)) {
+            refundIfPaid(order);
+        }
         this.dataStore.updateOrder(order);
     }
 
@@ -402,7 +411,7 @@ public class OrderService {
         this.dataStore.updateOrder(order);
     }
 
-    /** Restaurant rejects an order that has not been started yet (PENDING/CONFIRMED -> CANCELLED). */
+    /** Restaurant rejects an order that has not been started yet (PENDING/CONFIRMED -> CANCELLED) and refunds it if paid. */
     public void rejectOrder(Order order) throws InvalidOperationException {
         requireOrder(order);
         if (!Order.STATUS_PENDING.equals(order.getStatus()) && !Order.STATUS_CONFIRMED.equals(order.getStatus())) {
@@ -410,6 +419,7 @@ public class OrderService {
                     + order.getStatus() + ")");
         }
         order.updateStatus(Order.STATUS_CANCELLED);
+        refundIfPaid(order);
         this.dataStore.updateOrder(order);
     }
 
@@ -456,7 +466,7 @@ public class OrderService {
         this.dataStore.updateUser(driver);
     }
 
-    /** Driver hands the food to the customer (DELIVERING -> DELIVERED). */
+    /** Driver hands the food to the customer (DELIVERING -> DELIVERED) and collects the cash if it is still due. */
     public void completeDelivery(Driver driver, Order order) throws InvalidOperationException {
         requireDriver(driver);
         requireOrder(order);
@@ -468,9 +478,20 @@ public class OrderService {
                     + order.getStatus() + ")");
         }
         order.updateStatus(Order.STATUS_DELIVERED);
+        Payment payment = order.getPayment();
+        if (payment != null && Payment.STATUS_PENDING.equals(payment.getStatus())) {
+            payment.makePayment(new CashOnDeliveryGateway());
+        }
         driver.setAvailable(true);
         this.dataStore.updateOrder(order);
         this.dataStore.updateUser(driver);
+    }
+
+    private void refundIfPaid(Order order) {
+        Payment payment = order.getPayment();
+        if (payment != null && Payment.STATUS_COMPLETED.equals(payment.getStatus())) {
+            payment.refund();
+        }
     }
 
     private void requireDriver(Driver driver) {

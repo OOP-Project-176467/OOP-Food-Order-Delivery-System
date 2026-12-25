@@ -218,9 +218,9 @@ public class StaffController {
         detailCustomerLabel.setText(order.getCustomer().getUserName() + " • " + order.getCustomer().getPhone());
         detailAddressLabel.setText(order.getDeliveryAddress());
         Payment payment = order.getPayment();
-        detailPaymentLabel.setText(payment == null
+        detailPaymentLabel.setText(payment == null || Payment.STATUS_PENDING.equals(payment.getStatus())
                 ? "Cash on delivery"
-                : FormatUtil.formatStatus(payment.getStatus()) + " online");
+                : FormatUtil.formatStatus(payment.getStatus()));
         detailDriverLabel.setText(order.getDriver() == null ? "Not assigned" : order.getDriver().getUserName());
         detailItemsList.getItems().setAll(order.getItems().stream()
                 .map(item -> item.getQuantity() + " × " + item.getMenuItem().getName())
