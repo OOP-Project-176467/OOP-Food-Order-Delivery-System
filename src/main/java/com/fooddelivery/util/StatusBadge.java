@@ -13,6 +13,10 @@ public final class StatusBadge {
     private StatusBadge() {
     }
 
+    public static void apply(Label label, Enum<?> status) {
+        apply(label, status == null ? null : status.name());
+    }
+
     public static void apply(Label label, String status) {
         label.setText(FormatUtil.formatStatus(status));
         label.getStyleClass().removeIf(styleClass -> styleClass.startsWith("status-") && !"status-badge".equals(styleClass));

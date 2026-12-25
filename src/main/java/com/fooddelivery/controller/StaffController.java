@@ -5,6 +5,7 @@ import com.fooddelivery.exception.InvalidInputException;
 import com.fooddelivery.exception.InvalidOperationException;
 import com.fooddelivery.exception.ItemNotFoundException;
 import com.fooddelivery.model.order.Order;
+import com.fooddelivery.model.order.OrderStatus;
 import com.fooddelivery.model.payment.Payment;
 import com.fooddelivery.model.restaurant.MenuItem;
 import com.fooddelivery.model.restaurant.Restaurant;
@@ -177,7 +178,7 @@ public class StaffController {
         orderCustomerColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getCustomer().getUserName()));
         orderTotalColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(
                 FormatUtil.formatCurrency(c.getValue().getTotalAmount())));
-        orderStatusColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getStatus()));
+        orderStatusColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getStatus().name()));
         orderStatusColumn.setCellFactory(column -> new StatusBadge.Cell<>());
 
         ordersTable.setItems(orders);
@@ -230,7 +231,7 @@ public class StaffController {
         boolean isNew = OrderService.isNewOrder(order);
         setButtonShown(acceptOrderButton, isNew);
         setButtonShown(rejectOrderButton, isNew);
-        setButtonShown(readyOrderButton, Order.STATUS_PREPARING.equals(order.getStatus()));
+        setButtonShown(readyOrderButton, order.getStatus() == OrderStatus.PREPARING);
     }
 
     private static void setButtonShown(Button button, boolean shown) {

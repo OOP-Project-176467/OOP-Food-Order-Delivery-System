@@ -1,11 +1,7 @@
 package com.fooddelivery.model.user;
-import com.fooddelivery.model.user.User;
 
 public class Admin extends User {
     private int adminLevel;
-    public String getRole() {
-        return "Admin";
-    }
 
     Admin() {
         super();
@@ -20,6 +16,21 @@ public class Admin extends User {
     public Admin(String userId, String username, String passwordHash, String email, String phone, int level) {
         super(userId, username, passwordHash, email, phone);
         this.adminLevel = level;
+    }
+
+    @Override
+    public String getRole() {
+        return "Admin";
+    }
+
+    @Override
+    public String getUserType() {
+        return TYPE_ADMIN;
+    }
+
+    @Override
+    public boolean canBeManagedByAdmin() {
+        return false;
     }
 
     public int getAdminLevel() { return this.adminLevel; }

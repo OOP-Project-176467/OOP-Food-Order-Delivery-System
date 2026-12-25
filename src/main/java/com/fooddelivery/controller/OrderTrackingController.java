@@ -3,6 +3,7 @@ package com.fooddelivery.controller;
 import com.fooddelivery.MainApp;
 import com.fooddelivery.model.order.Order;
 import com.fooddelivery.model.order.OrderItem;
+import com.fooddelivery.model.order.OrderStatus;
 import com.fooddelivery.model.payment.Payment;
 import com.fooddelivery.model.payment.Review;
 import com.fooddelivery.model.user.Customer;
@@ -37,9 +38,9 @@ import java.util.stream.Collectors;
  * Controller for OrderTrackingView.fxml: the customer's order list with live status updates and reviews.
  */
 public class OrderTrackingController {
-    static final String[] PROGRESS_STEPS = {
-            Order.STATUS_PENDING, Order.STATUS_PREPARING, Order.STATUS_READY,
-            Order.STATUS_DELIVERING, Order.STATUS_DELIVERED
+    static final OrderStatus[] PROGRESS_STEPS = {
+            OrderStatus.PENDING, OrderStatus.PREPARING, OrderStatus.READY,
+            OrderStatus.DELIVERING, OrderStatus.DELIVERED
     };
 
     @FXML private BorderPane rootPane;
@@ -109,7 +110,7 @@ public class OrderTrackingController {
         restaurantColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getRestaurant().getName()));
         dateColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(FormatUtil.formatShortDateTime(c.getValue().getOrderDate())));
         totalColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(FormatUtil.formatCurrency(c.getValue().getTotalAmount())));
-        statusColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getStatus()));
+        statusColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getStatus().name()));
         statusColumn.setCellFactory(column -> new StatusBadge.Cell<>());
     }
 
@@ -180,12 +181,12 @@ public class OrderTrackingController {
 
     private void showReviewSection(Order order) {
         Review review = order.getReview();
-        boolean canReview = Order.STATUS_DELIVERED.equals(order.getStatus()) && review == null;
+        boolean canReview = order.getStatus() == OrderStatus.DELIVERED && review == null;
 
         if (review != null) {
             reviewHintLabel.setText("You rated this order " + "★".repeat(review.getRating())
                     + (review.getComment().isEmpty() ? "" : "\n\"" + review.getComment() + "\""));
-        } else if (Order.STATUS_CANCELLED.equals(order.getStatus())) {
+        } else if (order.getStatus() == OrderStatus.CANCELLED) {
             reviewHintLabel.setText("This order was cancelled.");
         } else if (!canReview) {
             reviewHintLabel.setText("You can leave a review once the order has been delivered.");
@@ -203,9 +204,9 @@ public class OrderTrackingController {
         }
     }
 
-    private void buildProgress(String status) {
+    private void buildProgress(OrderStatus status) {
         progressBox.getChildren().clear();
-        if (Order.STATUS_CANCELLED.equals(status)) {
+        if (status == OrderStatus.CANCELLED) {
             Label cancelled = new Label("Order cancelled by the restaurant");
             cancelled.getStyleClass().addAll("progress-step", "status-cancelled");
             progressBox.getChildren().add(cancelled);
@@ -230,12 +231,12 @@ public class OrderTrackingController {
     }
 
     /** Position of a status on the progress tracker; CONFIRMED (paid) still counts as "Placed". */
-    static int progressIndex(String status) {
-        if (Order.STATUS_CONFIRMED.equals(status)) {
+    static int progressIndex(OrderStatus status) {
+        if (status == OrderStatus.CONFIRMED) {
             return 0;
         }
         for (int i = 0; i < PROGRESS_STEPS.length; i++) {
-            if (PROGRESS_STEPS[i].equals(status)) {
+            if (PROGRESS_STEPS[i] == status) {
                 return i;
             }
         }
