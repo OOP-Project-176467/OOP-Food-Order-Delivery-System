@@ -529,10 +529,16 @@
 .status-pending   { -fx-background-color: #FEF3C7; -fx-text-fill: #92400E; }
 .status-confirmed { -fx-background-color: #DBEAFE; -fx-text-fill: #1E40AF; }
 .status-preparing { -fx-background-color: #FFEDD5; -fx-text-fill: #C2410C; }
-.status-ready     { -fx-background-color: #E0E7FF; -fx-text-fill: #3730A3; }
+.status-cooked    { -fx-background-color: #CCFBF1; -fx-text-fill: #0F766E; }
+.status-waiting_for_driver { -fx-background-color: #E0E7FF; -fx-text-fill: #3730A3; }
 .status-delivering{ -fx-background-color: #CFFAFE; -fx-text-fill: #155E75; }
 .status-delivered { -fx-background-color: #DCFCE7; -fx-text-fill: #166534; }
 .status-cancelled { -fx-background-color: #FEE2E2; -fx-text-fill: #991B1B; }
+.status-approved  { -fx-background-color: #DCFCE7; -fx-text-fill: #166534; }
+.status-rejected  { -fx-background-color: #FEE2E2; -fx-text-fill: #991B1B; }
+.status-add       { -fx-background-color: #DBEAFE; -fx-text-fill: #1E40AF; }
+.status-update    { -fx-background-color: #FFEDD5; -fx-text-fill: #C2410C; }
+.status-delete    { -fx-background-color: #FEE2E2; -fx-text-fill: #991B1B; }
 .status-locked    { -fx-background-color: #FEE2E2; -fx-text-fill: #991B1B; }
 .status-active    { -fx-background-color: #DCFCE7; -fx-text-fill: #166534; }
 .status-available { -fx-background-color: #DCFCE7; -fx-text-fill: #166534; }

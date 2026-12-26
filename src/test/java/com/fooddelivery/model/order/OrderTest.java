@@ -85,11 +85,20 @@ class OrderTest {
     void testUpdateStatus_FullFlow_ShouldReachDelivered() {
         order.updateStatus(OrderStatus.CONFIRMED);
         order.updateStatus(OrderStatus.PREPARING);
-        order.updateStatus(OrderStatus.READY);
+        order.updateStatus(OrderStatus.COOKED);
+        order.updateStatus(OrderStatus.WAITING_FOR_DRIVER);
         order.updateStatus(OrderStatus.DELIVERING);
         order.updateStatus(OrderStatus.DELIVERED);
 
         assertEquals(OrderStatus.DELIVERED, order.getStatus());
+    }
+
+    @Test
+    void testUpdateStatus_PreparingDirectlyToWaitingForDriver_ShouldThrowBecauseMustBeCookedFirst() {
+        order.updateStatus(OrderStatus.PREPARING);
+
+        assertThrows(IllegalStateException.class, () -> order.updateStatus(OrderStatus.WAITING_FOR_DRIVER));
+        assertEquals(OrderStatus.PREPARING, order.getStatus());
     }
 
     @Test
@@ -102,7 +111,8 @@ class OrderTest {
     void testUpdateStatus_CancelAfterDelivering_ShouldThrowException() {
         order.updateStatus(OrderStatus.CONFIRMED);
         order.updateStatus(OrderStatus.PREPARING);
-        order.updateStatus(OrderStatus.READY);
+        order.updateStatus(OrderStatus.COOKED);
+        order.updateStatus(OrderStatus.WAITING_FOR_DRIVER);
         order.updateStatus(OrderStatus.DELIVERING);
 
         assertThrows(IllegalStateException.class, () -> order.updateStatus(OrderStatus.CANCELLED));
@@ -127,7 +137,8 @@ class OrderTest {
     void testIsActive_DeliveredOrder_ShouldBeFalse() {
         assertTrue(order.isActive());
         order.updateStatus(OrderStatus.PREPARING);
-        order.updateStatus(OrderStatus.READY);
+        order.updateStatus(OrderStatus.COOKED);
+        order.updateStatus(OrderStatus.WAITING_FOR_DRIVER);
         order.updateStatus(OrderStatus.DELIVERING);
         order.updateStatus(OrderStatus.DELIVERED);
 
@@ -137,6 +148,8 @@ class OrderTest {
     @Test
     void testOrderStatus_FromString_ShouldParseCaseInsensitively() {
         assertEquals(OrderStatus.PENDING, OrderStatus.fromString(null));
+        assertEquals(OrderStatus.WAITING_FOR_DRIVER, OrderStatus.fromString("READY"));
+        assertEquals(OrderStatus.WAITING_FOR_DRIVER, OrderStatus.fromString(" waiting_for_driver "));
         assertEquals(OrderStatus.DELIVERING, OrderStatus.fromString(" delivering "));
         assertThrows(IllegalArgumentException.class, () -> OrderStatus.fromString("INVALID_STATE"));
     }

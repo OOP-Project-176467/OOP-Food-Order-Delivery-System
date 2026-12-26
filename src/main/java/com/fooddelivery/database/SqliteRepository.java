@@ -8,12 +8,16 @@ import com.fooddelivery.model.payment.Payment;
 import com.fooddelivery.model.payment.PaymentStatus;
 import com.fooddelivery.model.payment.Review;
 import com.fooddelivery.model.payment.Voucher;
+import com.fooddelivery.model.restaurant.MenuChangeRequest;
 import com.fooddelivery.model.restaurant.MenuItem;
 import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.Admin;
+import com.fooddelivery.model.user.Chef;
 import com.fooddelivery.model.user.Customer;
 import com.fooddelivery.model.user.Driver;
+import com.fooddelivery.model.user.Manager;
 import com.fooddelivery.model.user.RestaurantStaff;
+import com.fooddelivery.model.user.Staff;
 import com.fooddelivery.model.user.User;
 
 import java.sql.Connection;
@@ -51,7 +55,7 @@ public class SqliteRepository {
 
     public List<User> loadUsers() {
         String sql = "SELECT user_id, user_type, username, password_hash, email, phone, "
-                + "delivery_address, staff_id, staff_role, vehicle_number, driver_available, admin_level, "
+                + "delivery_address, staff_role, vehicle_number, driver_available, "
                 + "restaurant_id, locked FROM users ORDER BY rowid";
         return this.databaseManager.query(conn -> {
             List<User> result = new ArrayList<>();
@@ -67,8 +71,8 @@ public class SqliteRepository {
 
     public void insertUser(User user) {
         String sql = "INSERT INTO users (user_id, user_type, username, password_hash, email, phone, "
-                + "delivery_address, staff_id, staff_role, vehicle_number, driver_available, admin_level, "
-                + "restaurant_id, locked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                + "delivery_address, staff_role, vehicle_number, driver_available, "
+                + "restaurant_id, locked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         this.databaseManager.execute(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 bindUserInsert(ps, user);
@@ -79,8 +83,8 @@ public class SqliteRepository {
 
     public void updateUser(User user) {
         String sql = "UPDATE users SET user_type = ?, username = ?, password_hash = ?, email = ?, phone = ?, "
-                + "delivery_address = ?, staff_id = ?, staff_role = ?, vehicle_number = ?, "
-                + "driver_available = ?, admin_level = ?, restaurant_id = ?, locked = ? WHERE user_id = ?";
+                + "delivery_address = ?, staff_role = ?, vehicle_number = ?, "
+                + "driver_available = ?, restaurant_id = ?, locked = ? WHERE user_id = ?";
         this.databaseManager.execute(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setString(1, user.getUserType());
@@ -89,7 +93,7 @@ public class SqliteRepository {
                 ps.setString(4, user.getEmail());
                 ps.setString(5, user.getPhone());
                 bindRoleSpecificColumns(ps, user, 6);
-                ps.setString(14, user.getUserId());
+                ps.setString(12, user.getUserId());
                 ps.executeUpdate();
             }
         });
@@ -97,6 +101,7 @@ public class SqliteRepository {
 
     public void deleteUser(User user) {
         this.databaseManager.inTransaction(conn -> {
+            executeUpdate(conn, "UPDATE restaurants SET manager_id = NULL WHERE manager_id = ?", user.getUserId());
             executeUpdate(conn, "UPDATE orders SET driver_id = NULL WHERE driver_id = ?", user.getUserId());
             executeUpdate(conn, "DELETE FROM orders WHERE customer_id = ?", user.getUserId());
             executeUpdate(conn, "DELETE FROM users WHERE user_id = ?", user.getUserId());
@@ -104,7 +109,7 @@ public class SqliteRepository {
     }
 
     public List<Restaurant> loadRestaurants() {
-        String resSql = "SELECT restaurant_id, name, address, rating FROM restaurants ORDER BY rowid";
+        String resSql = "SELECT restaurant_id, name, address, rating, manager_id FROM restaurants ORDER BY rowid";
         String itemSql = "SELECT item_id, restaurant_id, name, description, price, is_available "
                 + "FROM menu_items ORDER BY rowid";
 
@@ -118,7 +123,8 @@ public class SqliteRepository {
                     Restaurant restaurant = new Restaurant(
                             rs.getString("restaurant_id"),
                             rs.getString("name"),
-                            rs.getString("address")
+                            rs.getString("address"),
+                            rs.getString("manager_id")
                     );
                     restaurant.setRating(rs.getFloat("rating"));
                     restaurants.add(restaurant);
@@ -150,15 +156,16 @@ public class SqliteRepository {
         if (restaurant == null) {
             throw new IllegalArgumentException("Restaurant must not be null");
         }
-        String resSql = "INSERT INTO restaurants (restaurant_id, name, address, rating) VALUES (?, ?, ?, ?) "
+        String resSql = "INSERT INTO restaurants (restaurant_id, name, address, rating, manager_id) VALUES (?, ?, ?, ?, ?) "
                 + "ON CONFLICT(restaurant_id) DO UPDATE SET "
-                + "name = excluded.name, address = excluded.address, rating = excluded.rating";
+                + "name = excluded.name, address = excluded.address, rating = excluded.rating, manager_id = excluded.manager_id";
         this.databaseManager.inTransaction(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(resSql)) {
                 ps.setString(1, restaurant.getRestaurantId());
                 ps.setString(2, restaurant.getName());
                 ps.setString(3, restaurant.getAddress());
                 ps.setFloat(4, restaurant.getRating());
+                setNullableString(ps, 5, restaurant.getManagerId());
                 ps.executeUpdate();
             }
             for (MenuItem item : restaurant.getMenu().getItems()) {
@@ -170,8 +177,86 @@ public class SqliteRepository {
     public void deleteRestaurant(String restaurantId) {
         this.databaseManager.inTransaction(conn -> {
             executeUpdate(conn, "UPDATE users SET restaurant_id = NULL WHERE restaurant_id = ?", restaurantId);
+            executeUpdate(conn, "DELETE FROM menu_change_requests WHERE restaurant_id = ?", restaurantId);
             executeUpdate(conn, "DELETE FROM orders WHERE restaurant_id = ?", restaurantId);
             executeUpdate(conn, "DELETE FROM restaurants WHERE restaurant_id = ?", restaurantId);
+        });
+    }
+
+    public List<MenuChangeRequest> loadMenuChangeRequests() {
+        String sql = "SELECT request_id, restaurant_id, requested_by_user_id, requested_by_username, "
+                + "requested_by_role, change_type, target_item_id, item_name, item_description, "
+                + "item_price, item_available, note, status, created_at, reviewed_by_username, reviewed_at "
+                + "FROM menu_change_requests ORDER BY rowid";
+        return this.databaseManager.query(conn -> {
+            List<MenuChangeRequest> requests = new ArrayList<>();
+            try (PreparedStatement ps = conn.prepareStatement(sql);
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String reviewedAtStr = rs.getString("reviewed_at");
+                    requests.add(MenuChangeRequest.reconstitute(
+                            rs.getString("request_id"),
+                            rs.getString("restaurant_id"),
+                            rs.getString("requested_by_user_id"),
+                            rs.getString("requested_by_username"),
+                            rs.getString("requested_by_role"),
+                            MenuChangeRequest.ChangeType.fromString(rs.getString("change_type")),
+                            rs.getString("target_item_id"),
+                            rs.getString("item_name"),
+                            rs.getString("item_description"),
+                            rs.getDouble("item_price"),
+                            rs.getInt("item_available") != 0,
+                            rs.getString("note"),
+                            MenuChangeRequest.Status.fromString(rs.getString("status")),
+                            LocalDateTime.parse(rs.getString("created_at")),
+                            rs.getString("reviewed_by_username"),
+                            reviewedAtStr == null ? null : LocalDateTime.parse(reviewedAtStr)
+                    ));
+                }
+            }
+            return requests;
+        });
+    }
+
+    public void insertMenuChangeRequest(MenuChangeRequest request) {
+        String sql = "INSERT INTO menu_change_requests (request_id, restaurant_id, requested_by_user_id, "
+                + "requested_by_username, requested_by_role, change_type, target_item_id, item_name, "
+                + "item_description, item_price, item_available, note, status, created_at, "
+                + "reviewed_by_username, reviewed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        this.databaseManager.execute(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, request.getRequestId());
+                ps.setString(2, request.getRestaurantId());
+                ps.setString(3, request.getRequestedByUserId());
+                ps.setString(4, request.getRequestedByUsername());
+                ps.setString(5, request.getRequestedByRole());
+                ps.setString(6, request.getChangeType().name());
+                setNullableString(ps, 7, request.getTargetItemId());
+                ps.setString(8, request.getItemName());
+                ps.setString(9, request.getItemDescription());
+                ps.setDouble(10, request.getItemPrice());
+                ps.setInt(11, request.isItemAvailable() ? 1 : 0);
+                ps.setString(12, request.getNote());
+                ps.setString(13, request.getStatus().name());
+                ps.setString(14, request.getCreatedAt().toString());
+                setNullableString(ps, 15, request.getReviewedByUsername());
+                setNullableString(ps, 16, request.getReviewedAt() == null ? null : request.getReviewedAt().toString());
+                ps.executeUpdate();
+            }
+        });
+    }
+
+    public void updateMenuChangeRequest(MenuChangeRequest request) {
+        String sql = "UPDATE menu_change_requests SET status = ?, reviewed_by_username = ?, reviewed_at = ? "
+                + "WHERE request_id = ?";
+        this.databaseManager.execute(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, request.getStatus().name());
+                setNullableString(ps, 2, request.getReviewedByUsername());
+                setNullableString(ps, 3, request.getReviewedAt() == null ? null : request.getReviewedAt().toString());
+                ps.setString(4, request.getRequestId());
+                ps.executeUpdate();
+            }
         });
     }
 
@@ -525,30 +610,25 @@ public class SqliteRepository {
         ps.setNull(startIndex, Types.VARCHAR);
         ps.setNull(startIndex + 1, Types.VARCHAR);
         ps.setNull(startIndex + 2, Types.VARCHAR);
-        ps.setNull(startIndex + 3, Types.VARCHAR);
-        ps.setInt(startIndex + 4, 0);
-        ps.setInt(startIndex + 5, 0);
-        ps.setNull(startIndex + 6, Types.VARCHAR);
-        ps.setInt(startIndex + 7, user.isLocked() ? 1 : 0);
+        ps.setInt(startIndex + 3, 0);
+        ps.setNull(startIndex + 4, Types.VARCHAR);
+        ps.setInt(startIndex + 5, user.isLocked() ? 1 : 0);
 
         if (user instanceof Customer customer) {
             ps.setString(startIndex, customer.getDeliveryAddress());
         } else if (user instanceof RestaurantStaff staff) {
-            ps.setString(startIndex + 1, staff.getStaffId());
-            ps.setString(startIndex + 2, staff.getStaffRole());
-            setNullableString(ps, startIndex + 6, staff.hasRestaurant() ? staff.getRestaurantId() : null);
+            ps.setString(startIndex + 1, staff.getStaffRole());
+            setNullableString(ps, startIndex + 4, staff.hasRestaurant() ? staff.getRestaurantId() : null);
         } else if (user instanceof Driver driver) {
-            ps.setString(startIndex + 3, driver.getVehicleNumber());
-            ps.setInt(startIndex + 4, driver.isAvailable() ? 1 : 0);
-        } else if (user instanceof Admin admin) {
-            ps.setInt(startIndex + 5, admin.getAdminLevel());
+            ps.setString(startIndex + 2, driver.getVehicleNumber());
+            ps.setInt(startIndex + 3, driver.isAvailable() ? 1 : 0);
         }
     }
 
     private User mapUser(ResultSet rs) throws SQLException {
         User user = mapUserByType(rs);
         user.setLocked(rs.getInt("locked") != 0);
-        if (user instanceof RestaurantStaff staff) {
+        if (user instanceof RestaurantStaff staff && !(user instanceof Manager)) {
             staff.setRestaurantId(rs.getString("restaurant_id"));
         }
         return user;
@@ -565,15 +645,21 @@ public class SqliteRepository {
         switch (userType) {
             case User.TYPE_CUSTOMER:
                 return new Customer(userId, username, passwordHash, email, phone, rs.getString("delivery_address"));
+            case User.TYPE_MANAGER:
+                return new Manager(userId, username, passwordHash, email, phone);
             case User.TYPE_STAFF:
-                return new RestaurantStaff(
+                return new Staff(userId, username, passwordHash, email, phone, rs.getString("restaurant_id"));
+            case User.TYPE_CHEF:
+                return new Chef(userId, username, passwordHash, email, phone, rs.getString("restaurant_id"));
+            case User.TYPE_RESTAURANT_STAFF:
+                return mapLegacyRestaurantStaff(
                         userId,
-                        rs.getString("staff_id"),
                         username,
                         passwordHash,
                         email,
                         phone,
-                        rs.getString("staff_role")
+                        rs.getString("staff_role"),
+                        rs.getString("restaurant_id")
                 );
             case User.TYPE_DRIVER:
                 return new Driver(
@@ -586,9 +672,22 @@ public class SqliteRepository {
                         rs.getInt("driver_available") != 0
                 );
             case User.TYPE_ADMIN:
-                return new Admin(userId, username, passwordHash, email, phone, rs.getInt("admin_level"));
+                return new Admin(userId, username, passwordHash, email, phone);
             default:
                 throw new IllegalStateException("Unknown user_type in database: " + userType);
         }
+    }
+
+    private RestaurantStaff mapLegacyRestaurantStaff(String userId, String username,
+                                                     String passwordHash, String email, String phone,
+                                                     String staffRole, String restaurantId) {
+        String normalized = staffRole == null ? "" : staffRole.trim();
+        if ("Manager".equalsIgnoreCase(normalized)) {
+            return new Manager(userId, username, passwordHash, email, phone);
+        }
+        if ("Chef".equalsIgnoreCase(normalized)) {
+            return new Chef(userId, username, passwordHash, email, phone, restaurantId);
+        }
+        return new Staff(userId, username, passwordHash, email, phone, restaurantId);
     }
 }

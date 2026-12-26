@@ -15,7 +15,9 @@ class OrderTrackingControllerTest {
 
     @Test
     void testProgressIndex_EachStep_ShouldFollowDeliveryOrder() {
-        assertEquals(2, OrderTrackingController.progressIndex(OrderStatus.READY));
+        assertEquals(1, OrderTrackingController.progressIndex(OrderStatus.PREPARING));
+        assertEquals(1, OrderTrackingController.progressIndex(OrderStatus.COOKED));
+        assertEquals(2, OrderTrackingController.progressIndex(OrderStatus.WAITING_FOR_DRIVER));
         assertEquals(4, OrderTrackingController.progressIndex(OrderStatus.DELIVERED));
         assertEquals(-1, OrderTrackingController.progressIndex(OrderStatus.CANCELLED));
     }

@@ -1,65 +1,75 @@
 package com.fooddelivery.model.user;
 
-public class RestaurantStaff extends User {
-    private static int staffCount = 0;
+import com.fooddelivery.model.restaurant.Restaurant;
 
-    private final String staffId;
-    private String role;
+public abstract class RestaurantStaff extends User {
     private String restaurantId;
 
-    RestaurantStaff() {
+    protected RestaurantStaff() {
         super();
-        this.staffId = nextStaffId();
-        this.role = "Staff Not Modified";
     }
 
-    public RestaurantStaff(String username, String passwordHash, String email, String phone, String role) {
+    protected RestaurantStaff(String username, String passwordHash, String email, String phone) {
         super(username, passwordHash, email, phone);
-        this.staffId = nextStaffId();
-        this.role = role == null ? "" : role;
     }
 
-    public RestaurantStaff(String userId, String staffId, String username, String passwordHash,
-                           String email, String phone, String role) {
-        super(userId, username, passwordHash, email, phone);
-        if (staffId == null || staffId.isBlank()) {
-            this.staffId = nextStaffId();
-        } else {
-            this.staffId = staffId;
-            syncStaffCount(staffId);
-        }
-        this.role = role == null ? "" : role;
-    }
-
-    public RestaurantStaff(String username, String passwordHash, String email, String phone, String role,
-                           String restaurantId) {
-        this(username, passwordHash, email, phone, role);
+    protected RestaurantStaff(String username, String passwordHash, String email, String phone, String restaurantId) {
+        super(username, passwordHash, email, phone);
         this.restaurantId = restaurantId;
     }
 
-    private static synchronized String nextStaffId() {
-        return "STAFF_" + (++staffCount);
+    protected RestaurantStaff(String userId, String username, String passwordHash,
+                              String email, String phone, String restaurantId) {
+        super(userId, username, passwordHash, email, phone);
+        this.restaurantId = restaurantId;
     }
 
-    private static synchronized void syncStaffCount(String staffId) {
-        staffCount = Math.max(staffCount, extractNumericSuffix(staffId, "STAFF_"));
-    }
+    public abstract String getStaffRole();
 
     @Override
     public String getRole() {
-        return "Restaurant " + this.role;
+        return "Restaurant " + getStaffRole();
     }
 
-    @Override
-    public String getUserType() {
-        return TYPE_STAFF;
+    public boolean canManageMenu() {
+        return false;
     }
 
-    public static synchronized int getStaffCount() { return staffCount; }
-    public String getStaffId() { return this.staffId; }
-    public String getStaffRole() { return this.role; }
+    public boolean canRequestMenuChange() {
+        return false;
+    }
 
-    public void setRole(String role) { this.role = role == null ? "" : role; }
+    public boolean canManageStaff() {
+        return false;
+    }
+
+    public boolean canAcceptOrRejectOrder() {
+        return false;
+    }
+
+    public boolean canMarkCookingDone() {
+        return false;
+    }
+
+    public boolean canConfirmCookedOrder() {
+        return false;
+    }
+
+    public boolean canCreateRestaurant() {
+        return false;
+    }
+
+    /** Returns true if this user works at or manages the given restaurant. */
+    public boolean belongsToRestaurant(Restaurant restaurant) {
+        return restaurant != null
+                && this.restaurantId != null
+                && this.restaurantId.equals(restaurant.getRestaurantId());
+    }
+
+    /** Uses the shared User ID to guarantee globally unique IDs across all staff, chefs, and users. */
+    public String getStaffId() {
+        return getUserId();
+    }
 
     public String getRestaurantId() { return this.restaurantId; }
     public void setRestaurantId(String restaurantId) { this.restaurantId = restaurantId; }
