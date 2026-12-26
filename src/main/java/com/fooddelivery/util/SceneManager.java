@@ -29,6 +29,7 @@ public final class SceneManager {
     public static final String CART_CHECKOUT_VIEW = "CartCheckoutView.fxml";
     public static final String ORDER_TRACKING_VIEW = "OrderTrackingView.fxml";
     public static final String STAFF_VIEW = "StaffView.fxml";
+    public static final String STAFF_MANAGEMENT_VIEW = "StaffManagementView.fxml";
     public static final String DRIVER_VIEW = "DriverView.fxml";
     public static final String ADMIN_VIEW = "AdminView.fxml";
 

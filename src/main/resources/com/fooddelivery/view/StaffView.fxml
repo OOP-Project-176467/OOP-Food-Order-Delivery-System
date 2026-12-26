@@ -7,6 +7,7 @@
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ListView?>
 <?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.Separator?>
 <?import javafx.scene.control.SplitPane?>
 <?import javafx.scene.control.Tab?>
 <?import javafx.scene.control.TabPane?>
@@ -35,6 +36,12 @@
             <Label fx:id="welcomeLabel" text="Restaurant Staff" styleClass="subtitle-label" minWidth="0.0"/>
             <Region HBox.hgrow="ALWAYS" minWidth="8.0"/>
             <Label fx:id="restaurantChip" styleClass="user-chip, responsive-hide-compact" minWidth="-Infinity"/>
+            <ComboBox fx:id="managerRestaurantComboBox" prefWidth="210.0" minWidth="140.0"
+                      visible="false" managed="false"/>
+            <Button fx:id="newRestaurantButton" text="+ New Restaurant" styleClass="btn-secondary" minWidth="-Infinity"
+                    visible="false" managed="false" onAction="#handleShowCreateRestaurant"/>
+            <Button fx:id="manageTeamButton" text="Manage Staff &amp; Chefs" styleClass="btn-secondary" minWidth="-Infinity"
+                    visible="false" managed="false" onAction="#handleOpenStaffManagement"/>
             <Button text="Refresh" styleClass="btn-ghost" minWidth="-Infinity" onAction="#handleRefresh"/>
             <Button text="Sign Out" styleClass="btn-ghost" minWidth="-Infinity" onAction="#handleLogout"/>
         </HBox>
@@ -46,27 +53,55 @@
                 <Insets top="12.0" right="18.0" bottom="16.0" left="18.0"/>
             </padding>
 
-            <!-- Shown only when the staff account is not linked to a restaurant yet -->
-            <VBox fx:id="assignBox" styleClass="card" spacing="12.0" maxWidth="460.0" maxHeight="-Infinity"
+            <!-- Shown when a Manager has no restaurant yet or clicks + New Restaurant -->
+            <ScrollPane fx:id="createRestaurantBox" fitToWidth="true" styleClass="auth-scroll-pane"
+                        visible="false" managed="false">
+                <content>
+                    <StackPane>
+                        <VBox styleClass="card" spacing="12.0" maxWidth="480.0" maxHeight="-Infinity">
+                            <Label fx:id="createRestaurantTitleLabel" text="Create Your Restaurant" styleClass="section-title"/>
+                            <Label text="Each restaurant has one exclusive Manager, and you can create and manage multiple restaurants from this account."
+                                   styleClass="subtitle-label" wrapText="true"/>
+
+                            <VBox spacing="4.0">
+                                <Label text="Restaurant Name" styleClass="field-label"/>
+                                <TextField fx:id="newRestaurantNameField" promptText="e.g., Com Tam Sai Gon"/>
+                            </VBox>
+                            <VBox spacing="4.0">
+                                <Label text="Address" styleClass="field-label"/>
+                                <TextField fx:id="newRestaurantAddressField" promptText="e.g., 5 Giai Phong, Ha Noi"/>
+                            </VBox>
+                            <HBox spacing="8.0">
+                                <Button text="Create Restaurant" styleClass="btn-primary" HBox.hgrow="ALWAYS" maxWidth="Infinity"
+                                        onAction="#handleCreateRestaurant"/>
+                                <Button fx:id="cancelCreateRestaurantButton" text="Cancel" styleClass="btn-secondary"
+                                        minWidth="-Infinity" visible="false" managed="false"
+                                        onAction="#handleCancelCreateRestaurant"/>
+                            </HBox>
+                        </VBox>
+                    </StackPane>
+                </content>
+            </ScrollPane>
+
+            <!-- Shown when a Staff or Chef account has no linked restaurant -->
+            <VBox fx:id="unassignedNoticeBox" styleClass="card" spacing="10.0" maxWidth="460.0" maxHeight="-Infinity"
                   visible="false" managed="false">
-                <Label text="Choose Your Restaurant" styleClass="section-title"/>
-                <Label text="Your account is not linked to a restaurant yet. Pick the restaurant you work at to manage its menu and orders."
+                <Label text="No Restaurant Linked" styleClass="section-title"/>
+                <Label text="This account is not linked to an active restaurant. Please contact your restaurant manager."
                        styleClass="subtitle-label" wrapText="true"/>
-                <ComboBox fx:id="restaurantComboBox" promptText="Select a restaurant" maxWidth="Infinity"/>
-                <Button text="Confirm" styleClass="btn-primary" maxWidth="Infinity" onAction="#handleAssignRestaurant"/>
             </VBox>
 
             <TabPane fx:id="mainTabPane" styleClass="main-tab-pane" tabClosingPolicy="UNAVAILABLE">
                 <!-- Orders tab -->
-                <Tab fx:id="ordersTab" text="Incoming Orders">
+                <Tab fx:id="ordersTab" text="Orders">
                     <SplitPane styleClass="responsive-split" dividerPositions="0.62" userData="0.62">
                         <VBox styleClass="card" spacing="10.0" minWidth="280.0" minHeight="180.0">
                             <HBox alignment="CENTER_LEFT" spacing="10.0">
                                 <VBox spacing="2.0" HBox.hgrow="ALWAYS" minWidth="0.0">
-                                    <Label text="Orders" styleClass="section-title"/>
+                                    <Label fx:id="ordersSectionTitleLabel" text="Orders" styleClass="section-title"/>
                                     <Label fx:id="orderCountLabel" text="0 orders" styleClass="subtitle-label"/>
                                 </VBox>
-                                <ComboBox fx:id="orderFilterComboBox" prefWidth="150.0" minWidth="120.0"/>
+                                <ComboBox fx:id="orderFilterComboBox" prefWidth="175.0" minWidth="130.0"/>
                             </HBox>
                             <TableView fx:id="ordersTable" styleClass="app-table-view" VBox.vgrow="ALWAYS">
                                 <columns>
@@ -74,7 +109,7 @@
                                     <TableColumn fx:id="orderTimeColumn" text="Placed" prefWidth="95.0" minWidth="80.0"/>
                                     <TableColumn fx:id="orderCustomerColumn" text="Customer" prefWidth="115.0" minWidth="80.0"/>
                                     <TableColumn fx:id="orderTotalColumn" text="Total" prefWidth="105.0" minWidth="85.0"/>
-                                    <TableColumn fx:id="orderStatusColumn" text="Status" prefWidth="105.0" minWidth="85.0"/>
+                                    <TableColumn fx:id="orderStatusColumn" text="Status" prefWidth="135.0" minWidth="110.0"/>
                                 </columns>
                                 <placeholder>
                                     <Label text="No orders to show." styleClass="placeholder-label"/>
@@ -85,7 +120,7 @@
                         <ScrollPane fitToWidth="true" styleClass="auth-scroll-pane" minWidth="260.0" minHeight="200.0">
                             <content>
                                 <VBox styleClass="card" spacing="10.0">
-                                    <Label fx:id="noOrderSelectedLabel" text="Select an order to process it."
+                                    <Label fx:id="noOrderSelectedLabel" text="Select an order to view details."
                                            styleClass="placeholder-label" wrapText="true"/>
                                     <VBox fx:id="orderDetailsBox" spacing="10.0" visible="false" managed="false">
                                         <HBox alignment="CENTER_LEFT" spacing="10.0">
@@ -117,9 +152,13 @@
                                             <Region HBox.hgrow="ALWAYS"/>
                                             <Label fx:id="detailTotalLabel" styleClass="total-value"/>
                                         </HBox>
-                                        <Button fx:id="acceptOrderButton" text="Accept &amp; Start Preparing" styleClass="btn-primary"
+                                        <Label fx:id="orderActionHintLabel" styleClass="hint-label" wrapText="true"
+                                               visible="false" managed="false"/>
+                                        <Button fx:id="acceptOrderButton" text="Record &amp; Send to Kitchen" styleClass="btn-primary"
                                                 maxWidth="Infinity" onAction="#handleAcceptOrder"/>
-                                        <Button fx:id="readyOrderButton" text="Mark as Ready for Pickup" styleClass="btn-success"
+                                        <Button fx:id="cookedOrderButton" text="Mark Cooking Completed (Notify Staff)" styleClass="btn-primary"
+                                                maxWidth="Infinity" visible="false" managed="false" onAction="#handleMarkCooked"/>
+                                        <Button fx:id="readyOrderButton" text="Confirm &amp; Call Driver" styleClass="btn-success"
                                                 maxWidth="Infinity" onAction="#handleMarkReady"/>
                                         <Button fx:id="rejectOrderButton" text="Reject Order" styleClass="btn-danger"
                                                 maxWidth="Infinity" onAction="#handleRejectOrder"/>
@@ -130,7 +169,7 @@
                     </SplitPane>
                 </Tab>
 
-                <!-- Menu tab -->
+                <!-- Menu tab (Direct edit for Manager; Request Menu Change for Staff & Chef) -->
                 <Tab fx:id="menuTab" text="Menu">
                     <SplitPane styleClass="responsive-split" dividerPositions="0.62" userData="0.62">
                         <VBox styleClass="card" spacing="10.0" minWidth="280.0" minHeight="180.0">
@@ -156,6 +195,8 @@
                             <content>
                                 <VBox styleClass="card" spacing="10.0">
                                     <Label fx:id="formTitleLabel" text="Add New Item" styleClass="section-title"/>
+                                    <Label fx:id="menuFormSubtitleLabel" styleClass="subtitle-label" wrapText="true"
+                                           visible="false" managed="false"/>
                                     <VBox spacing="4.0">
                                         <Label text="Name" styleClass="field-label"/>
                                         <TextField fx:id="itemNameField" promptText="e.g., Pho bo"/>
@@ -169,6 +210,10 @@
                                         <TextField fx:id="itemPriceField" promptText="e.g., 45000"/>
                                     </VBox>
                                     <CheckBox fx:id="itemAvailableCheckBox" text="Available for ordering" selected="true"/>
+                                    <VBox fx:id="requestNoteBox" spacing="4.0" visible="false" managed="false">
+                                        <Label text="Note for Manager (Optional)" styleClass="field-label"/>
+                                        <TextField fx:id="itemRequestNoteField" promptText="e.g., Out of beef today / New dish"/>
+                                    </VBox>
                                     <Button fx:id="addItemButton" text="Add Item" styleClass="btn-primary" maxWidth="Infinity"
                                             onAction="#handleAddItem"/>
                                     <Button fx:id="saveItemButton" text="Save Changes" styleClass="btn-success" maxWidth="Infinity"
@@ -179,6 +224,87 @@
                                         <Button text="Clear" styleClass="btn-secondary" HBox.hgrow="ALWAYS" maxWidth="Infinity"
                                                 onAction="#handleClearForm"/>
                                     </HBox>
+                                </VBox>
+                            </content>
+                        </ScrollPane>
+                    </SplitPane>
+                </Tab>
+
+                <!-- Menu Change Requests tab (1-click Confirm for Manager; Request Tracker for Staff & Chef) -->
+                <Tab fx:id="menuRequestsTab" text="Menu Requests">
+                    <SplitPane styleClass="responsive-split" dividerPositions="0.62" userData="0.62">
+                        <VBox styleClass="card" spacing="10.0" minWidth="280.0" minHeight="180.0">
+                            <HBox alignment="CENTER_LEFT" spacing="10.0">
+                                <VBox spacing="2.0" HBox.hgrow="ALWAYS" minWidth="0.0">
+                                    <Label fx:id="requestsSectionTitleLabel" text="Menu Change Requests" styleClass="section-title"/>
+                                    <Label fx:id="requestCountLabel" text="0 requests" styleClass="subtitle-label"/>
+                                </VBox>
+                                <ComboBox fx:id="requestFilterComboBox" prefWidth="150.0" minWidth="115.0"/>
+                            </HBox>
+                            <TableView fx:id="requestsTable" styleClass="app-table-view" VBox.vgrow="ALWAYS">
+                                <columns>
+                                    <TableColumn fx:id="requestIdColumn" text="ID" prefWidth="72.0" minWidth="60.0"/>
+                                    <TableColumn fx:id="requestTypeColumn" text="Action" prefWidth="84.0" minWidth="72.0"/>
+                                    <TableColumn fx:id="requestByColumn" text="Requested By" prefWidth="120.0" minWidth="85.0"/>
+                                    <TableColumn fx:id="requestItemColumn" text="Item" prefWidth="130.0" minWidth="85.0"/>
+                                    <TableColumn fx:id="requestStatusColumn" text="Status" prefWidth="95.0" minWidth="80.0"/>
+                                </columns>
+                                <placeholder>
+                                    <Label text="No menu change requests to show." styleClass="placeholder-label"/>
+                                </placeholder>
+                            </TableView>
+                        </VBox>
+
+                        <ScrollPane fitToWidth="true" styleClass="auth-scroll-pane" minWidth="260.0" minHeight="200.0">
+                            <content>
+                                <VBox styleClass="card" spacing="10.0">
+                                    <Label fx:id="noRequestSelectedLabel" text="Select a menu change request to view details."
+                                           styleClass="placeholder-label" wrapText="true"/>
+                                    <VBox fx:id="requestDetailsBox" spacing="10.0" visible="false" managed="false">
+                                        <HBox alignment="CENTER_LEFT" spacing="8.0">
+                                            <Label fx:id="detailRequestIdLabel" styleClass="section-title"/>
+                                            <Label fx:id="detailRequestTypeLabel" styleClass="status-badge" minWidth="-Infinity"/>
+                                            <Region HBox.hgrow="ALWAYS"/>
+                                            <Label fx:id="detailRequestStatusLabel" styleClass="status-badge" minWidth="-Infinity"/>
+                                        </HBox>
+                                        <GridPane hgap="10.0" vgap="6.0">
+                                            <columnConstraints>
+                                                <ColumnConstraints minWidth="-Infinity" hgrow="NEVER"/>
+                                                <ColumnConstraints minWidth="0.0" hgrow="ALWAYS"/>
+                                            </columnConstraints>
+                                            <Label text="Requested by" styleClass="detail-key" GridPane.rowIndex="0"/>
+                                            <Label fx:id="detailRequestByLabel" styleClass="detail-value" wrapText="true"
+                                                   GridPane.columnIndex="1" GridPane.rowIndex="0"/>
+                                            <Label text="Submitted" styleClass="detail-key" GridPane.rowIndex="1"/>
+                                            <Label fx:id="detailRequestTimeLabel" styleClass="detail-value" wrapText="true"
+                                                   GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+                                            <Label text="Target item" styleClass="detail-key" GridPane.rowIndex="2"/>
+                                            <Label fx:id="detailRequestTargetLabel" styleClass="detail-value" wrapText="true"
+                                                   GridPane.columnIndex="1" GridPane.rowIndex="2"/>
+                                            <Label text="Item name" styleClass="detail-key" GridPane.rowIndex="3"/>
+                                            <Label fx:id="detailRequestNameLabel" styleClass="detail-value" wrapText="true"
+                                                   GridPane.columnIndex="1" GridPane.rowIndex="3"/>
+                                            <Label text="Description" styleClass="detail-key" GridPane.rowIndex="4"/>
+                                            <Label fx:id="detailRequestDescLabel" styleClass="detail-value" wrapText="true"
+                                                   GridPane.columnIndex="1" GridPane.rowIndex="4"/>
+                                            <Label text="Price" styleClass="detail-key" GridPane.rowIndex="5"/>
+                                            <Label fx:id="detailRequestPriceLabel" styleClass="detail-value" wrapText="true"
+                                                   GridPane.columnIndex="1" GridPane.rowIndex="5"/>
+                                            <Label text="Availability" styleClass="detail-key" GridPane.rowIndex="6"/>
+                                            <Label fx:id="detailRequestAvailLabel" styleClass="detail-value" wrapText="true"
+                                                   GridPane.columnIndex="1" GridPane.rowIndex="6"/>
+                                            <Label text="Note" styleClass="detail-key" GridPane.rowIndex="7"/>
+                                            <Label fx:id="detailRequestNoteLabel" styleClass="detail-value" wrapText="true"
+                                                   GridPane.columnIndex="1" GridPane.rowIndex="7"/>
+                                            <Label text="Reviewed" styleClass="detail-key" GridPane.rowIndex="8"/>
+                                            <Label fx:id="detailRequestReviewedLabel" styleClass="detail-value" wrapText="true"
+                                                   GridPane.columnIndex="1" GridPane.rowIndex="8"/>
+                                        </GridPane>
+                                        <Button fx:id="approveRequestButton" text="Confirm &amp; Apply Change" styleClass="btn-success"
+                                                maxWidth="Infinity" visible="false" managed="false" onAction="#handleApproveRequest"/>
+                                        <Button fx:id="rejectRequestButton" text="Reject Request" styleClass="btn-danger"
+                                                maxWidth="Infinity" visible="false" managed="false" onAction="#handleRejectRequest"/>
+                                    </VBox>
                                 </VBox>
                             </content>
                         </ScrollPane>

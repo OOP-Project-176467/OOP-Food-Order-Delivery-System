@@ -5,7 +5,7 @@ import com.fooddelivery.exception.InvalidInputException;
 import com.fooddelivery.exception.UserAlreadyExistsException;
 import com.fooddelivery.model.user.Customer;
 import com.fooddelivery.model.user.Driver;
-import com.fooddelivery.model.user.RestaurantStaff;
+import com.fooddelivery.model.user.Manager;
 import com.fooddelivery.model.user.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -68,18 +68,34 @@ class AuthServiceTest {
     }
 
     @Test
-    void testValidateRegistrationInput_ValidRestaurantStaff_ShouldReturnNull() {
+    void testValidateRegistrationInput_ValidManagerWithoutRoleSpecificValue_ShouldReturnNull() {
         String result = AuthService.validateRegistrationInput(
-                AuthService.ROLE_RESTAURANT_STAFF,
-                "staff_01",
-                "staff@restaurant.vn",
+                AuthService.ROLE_MANAGER,
+                "mgr_01",
+                "mgr@restaurant.vn",
                 "0912345678",
-                "Manager",
+                "",
                 "secret123",
                 "secret123"
         );
 
         assertNull(result);
+    }
+
+    @Test
+    void testValidateRegistrationInput_DisallowedRolesStaffChefAdmin_ShouldReturnErrorMessage() {
+        assertNotNull(AuthService.validateRegistrationInput(
+                "Staff", "staff_x", "s@test.com", "0901234567", "", "secret123", "secret123"
+        ));
+        assertNotNull(AuthService.validateRegistrationInput(
+                "Chef", "chef_x", "c@test.com", "0901234567", "", "secret123", "secret123"
+        ));
+        assertNotNull(AuthService.validateRegistrationInput(
+                "Restaurant Staff", "rs_x", "rs@test.com", "0901234567", "Chef", "secret123", "secret123"
+        ));
+        assertNotNull(AuthService.validateRegistrationInput(
+                "Admin", "adm_x", "a@test.com", "0901234567", "", "secret123", "secret123"
+        ));
     }
 
     @Test
@@ -177,23 +193,33 @@ class AuthServiceTest {
     }
 
     @Test
-    void testRegister_ValidUsersForEachRole_ShouldPersistAndAllowLogin() throws Exception {
+    void testRegister_ValidUsersForAllowedRoles_ShouldPersistAndAllowLogin() throws Exception {
         User customer = authService.register(
                 AuthService.ROLE_CUSTOMER, "new_cust", "cust@test.com", "0901111111", "10 Street", "secret123", "secret123"
         );
         User driver = authService.register(
                 AuthService.ROLE_DRIVER, "new_drv", "drv@test.com", "0902222222", "29B-99999", "secret123", "secret123"
         );
-        User staff = authService.register(
-                AuthService.ROLE_RESTAURANT_STAFF, "new_stf", "stf@test.com", "0903333333", "Chef", "secret123", "secret123"
+        User manager = authService.register(
+                AuthService.ROLE_MANAGER, "new_mgr", "mgr@test.com", "0903333333", "", "secret123", "secret123"
         );
 
         assertInstanceOf(Customer.class, customer);
         assertInstanceOf(Driver.class, driver);
-        assertInstanceOf(RestaurantStaff.class, staff);
+        assertInstanceOf(Manager.class, manager);
         assertSame(customer, authService.login("new_cust", "secret123"));
         assertSame(driver, authService.login("new_drv", "secret123"));
-        assertSame(staff, authService.login("new_stf", "secret123"));
+        assertSame(manager, authService.login("new_mgr", "secret123"));
+    }
+
+    @Test
+    void testRegister_StaffOrChefRole_ShouldThrowInvalidInput() {
+        assertThrows(InvalidInputException.class, () -> authService.register(
+                "Staff", "self_staff", "s@test.com", "0901111111", "", "secret123", "secret123"
+        ));
+        assertThrows(InvalidInputException.class, () -> authService.register(
+                "Chef", "self_chef", "c@test.com", "0901111111", "", "secret123", "secret123"
+        ));
     }
 
     @Test

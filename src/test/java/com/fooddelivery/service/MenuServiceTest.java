@@ -3,9 +3,13 @@ package com.fooddelivery.service;
 import com.fooddelivery.exception.InvalidInputException;
 import com.fooddelivery.exception.InvalidOperationException;
 import com.fooddelivery.exception.ItemNotFoundException;
+import com.fooddelivery.model.restaurant.MenuChangeRequest;
 import com.fooddelivery.model.restaurant.MenuItem;
 import com.fooddelivery.model.restaurant.Restaurant;
+import com.fooddelivery.model.user.Chef;
+import com.fooddelivery.model.user.Manager;
 import com.fooddelivery.model.user.RestaurantStaff;
+import com.fooddelivery.model.user.Staff;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -26,27 +30,114 @@ class MenuServiceTest {
     }
 
     @Test
-    void testFindRestaurantOf_SeededStaff_ShouldReturnAssignedRestaurant() throws Exception {
-        RestaurantStaff staff = (RestaurantStaff) dataStore.authenticate("staff", DataStore.DEFAULT_PASSWORD);
+    void testFindRestaurantsOf_SeededManager_ShouldManageBothSampleRestaurants() throws Exception {
+        Manager manager = (Manager) dataStore.authenticate("manager", DataStore.DEFAULT_PASSWORD);
 
-        assertSame(restaurant, menuService.findRestaurantOf(staff));
+        List<Restaurant> managed = menuService.findRestaurantsOf(manager);
+        assertEquals(2, managed.size());
+        assertTrue(managed.contains(restaurant));
+        assertTrue(managed.contains(dataStore.findRestaurantById("RES_2").orElseThrow()));
     }
 
     @Test
-    void testAssignRestaurant_UnassignedStaff_ShouldLinkRestaurant() throws Exception {
-        RestaurantStaff staff = new RestaurantStaff("chef", "hash", "chef@x.com", "0901000010", "Chef");
+    void testCreateRestaurant_ManagerCanManageMultipleRestaurants_ShouldSetExclusiveOwner() throws Exception {
+        Manager manager = (Manager) dataStore.authenticate("manager", DataStore.DEFAULT_PASSWORD);
 
-        menuService.assignRestaurant(staff, restaurant);
+        Restaurant created = menuService.createRestaurant(manager, " Com Tam ", " 5 Giai Phong ");
 
-        assertSame(restaurant, menuService.findRestaurantOf(staff));
+        assertEquals("RES_3", created.getRestaurantId());
+        assertEquals("Com Tam", created.getName());
+        assertEquals("5 Giai Phong", created.getAddress());
+        assertEquals(manager.getUserId(), created.getManagerId());
+        assertTrue(dataStore.getRestaurants().contains(created));
+        assertEquals(3, menuService.findRestaurantsOf(manager).size());
     }
 
     @Test
-    void testAssignRestaurant_AlreadyAssigned_ShouldThrowInvalidOperation() throws Exception {
-        RestaurantStaff staff = (RestaurantStaff) dataStore.authenticate("staff", DataStore.DEFAULT_PASSWORD);
-        Restaurant other = dataStore.findRestaurantById("RES_2").orElseThrow();
+    void testCreateRestaurant_InvalidOrNonManager_ShouldThrowAppropriateException() throws Exception {
+        Manager manager = (Manager) dataStore.authenticate("manager", DataStore.DEFAULT_PASSWORD);
+        Staff staff = new Staff("staff_x", "hash", "s@x.com", "0901000011");
+        Chef chef = new Chef("chef_x", "hash", "c@x.com", "0901000012");
 
-        assertThrows(InvalidOperationException.class, () -> menuService.assignRestaurant(staff, other));
+        assertThrows(InvalidInputException.class,
+                () -> menuService.createRestaurant(manager, " ", "Address"));
+        assertThrows(InvalidInputException.class,
+                () -> menuService.createRestaurant(manager, "New Place", " "));
+        assertThrows(InvalidInputException.class,
+                () -> menuService.createRestaurant(manager, "pho ha noi", "Address"));
+        assertThrows(InvalidOperationException.class,
+                () -> menuService.createRestaurant(staff, "Staff Place", "Address"));
+        assertThrows(InvalidOperationException.class,
+                () -> menuService.createRestaurant(chef, "Chef Place", "Address"));
+    }
+
+    @Test
+    void testMenuModification_ByStaffChefOrOtherManager_ShouldThrowInvalidOperation() throws Exception {
+        Manager manager = (Manager) dataStore.authenticate("manager", DataStore.DEFAULT_PASSWORD);
+        Manager otherManager = new Manager("other_mgr", "hash", "om@x.com", "0901000088");
+        dataStore.registerUser(otherManager);
+        StaffManagementService staffMgmt = new StaffManagementService(dataStore);
+        Staff staff = staffMgmt.createStaffAccount(manager, restaurant, "", "");
+        Chef chef = staffMgmt.createChefAccount(manager, restaurant, "", "");
+
+        assertThrows(InvalidOperationException.class,
+                () -> menuService.addMenuItem(staff, restaurant, "Bun", "", "30000", true));
+        assertThrows(InvalidOperationException.class,
+                () -> menuService.updateMenuItem(chef, restaurant, "ITEM_1", "Pho", "", "45000", true));
+        assertThrows(InvalidOperationException.class,
+                () -> menuService.removeMenuItem(staff, restaurant, "ITEM_1"));
+        assertThrows(InvalidOperationException.class,
+                () -> menuService.addMenuItem(otherManager, restaurant, "Hijack", "", "10000", true));
+
+        MenuItem added = menuService.addMenuItem(manager, restaurant, "Pho tai", "Rare beef", "50000", true);
+        assertEquals("Pho tai", added.getName());
+    }
+
+    @Test
+    void testMenuChangeRequests_StaffAndChefSubmitAndManagerConfirmsOrRejects_ShouldApplyChanges() throws Exception {
+        Manager manager = (Manager) dataStore.authenticate("manager", DataStore.DEFAULT_PASSWORD);
+        StaffManagementService staffMgmt = new StaffManagementService(dataStore);
+        Staff staff = staffMgmt.createStaffAccount(manager, restaurant, "", "");
+        Chef chef = staffMgmt.createChefAccount(manager, restaurant, "", "");
+
+        // Manager cannot submit a request (Manager edits menu directly).
+        assertThrows(InvalidOperationException.class,
+                () -> menuService.requestAddMenuItem(manager, restaurant, "Bun", "", "30000", true, ""));
+
+        // Chef requests adding a new item; Staff requests updating ITEM_1 to sold out; Staff requests deleting ITEM_3.
+        MenuChangeRequest addReq = menuService.requestAddMenuItem(
+                chef, restaurant, "Pho tai lan", "Stir-fried rare beef pho", "55000", true, "Chef special");
+        MenuChangeRequest updateReq = menuService.requestUpdateMenuItem(
+                staff, restaurant, "ITEM_1", "Pho bo", "Beef noodle soup", "45000", false, "Sold out");
+        MenuChangeRequest deleteReq = menuService.requestDeleteMenuItem(
+                chef, restaurant, "ITEM_3", "Discontinued");
+
+        // Menu is unchanged before Manager confirms.
+        assertEquals(3, menuService.countPendingMenuChangeRequests(restaurant));
+        assertTrue(restaurant.getMenu().findItem("ITEM_1").isAvailable());
+        assertEquals(3, restaurant.getMenu().getItems().size());
+
+        // Staff and Chef cannot approve or reject requests.
+        assertThrows(InvalidOperationException.class, () -> menuService.approveMenuChangeRequest(staff, addReq));
+        assertThrows(InvalidOperationException.class, () -> menuService.rejectMenuChangeRequest(chef, updateReq));
+
+        // Manager confirms ADD and UPDATE with one click -> menu is updated immediately.
+        menuService.approveMenuChangeRequest(manager, addReq);
+        menuService.approveMenuChangeRequest(manager, updateReq);
+        assertEquals(MenuChangeRequest.Status.APPROVED, addReq.getStatus());
+        assertEquals("manager", addReq.getReviewedByUsername());
+        assertEquals(4, restaurant.getMenu().getItems().size());
+        assertTrue(restaurant.getMenu().getItems().stream().anyMatch(i -> i.getName().equals("Pho tai lan")));
+        assertFalse(restaurant.getMenu().findItem("ITEM_1").isAvailable());
+
+        // Manager rejects DELETE -> ITEM_3 stays on the menu.
+        menuService.rejectMenuChangeRequest(manager, deleteReq);
+        assertEquals(MenuChangeRequest.Status.REJECTED, deleteReq.getStatus());
+        assertNotNull(restaurant.getMenu().findItem("ITEM_3"));
+        assertEquals(0, menuService.countPendingMenuChangeRequests(restaurant));
+
+        // Already processed request cannot be approved again.
+        assertThrows(InvalidOperationException.class, () -> menuService.approveMenuChangeRequest(manager, addReq));
     }
 
     @Test

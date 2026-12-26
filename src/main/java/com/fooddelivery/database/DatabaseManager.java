@@ -97,6 +97,7 @@ public class DatabaseManager implements AutoCloseable {
             }
             ensureColumn(conn, "users", "restaurant_id", "TEXT");
             ensureColumn(conn, "users", "locked", "INTEGER NOT NULL DEFAULT 0");
+            ensureColumn(conn, "restaurants", "manager_id", "TEXT");
             ensureColumn(conn, "orders", "driver_id", "TEXT REFERENCES users(user_id)");
             ensureColumn(conn, "orders", "discount_amount", "REAL NOT NULL DEFAULT 0.0");
         });

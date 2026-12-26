@@ -4,7 +4,10 @@ import java.util.Objects;
 
 public abstract class User {
     public static final String TYPE_CUSTOMER = "CUSTOMER";
-    public static final String TYPE_STAFF = "RESTAURANT_STAFF";
+    public static final String TYPE_MANAGER = "MANAGER";
+    public static final String TYPE_STAFF = "STAFF";
+    public static final String TYPE_CHEF = "CHEF";
+    public static final String TYPE_RESTAURANT_STAFF = "RESTAURANT_STAFF";
     public static final String TYPE_DRIVER = "DRIVER";
     public static final String TYPE_ADMIN = "ADMIN";
 

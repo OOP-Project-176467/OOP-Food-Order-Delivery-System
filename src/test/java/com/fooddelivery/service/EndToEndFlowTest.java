@@ -4,11 +4,14 @@ import com.fooddelivery.model.order.Cart;
 import com.fooddelivery.model.order.Order;
 import com.fooddelivery.model.order.OrderStatus;
 import com.fooddelivery.model.payment.ExternalPaymentGateway;
+import com.fooddelivery.model.restaurant.MenuChangeRequest;
 import com.fooddelivery.model.restaurant.MenuItem;
 import com.fooddelivery.model.restaurant.Restaurant;
+import com.fooddelivery.model.user.Chef;
 import com.fooddelivery.model.user.Customer;
 import com.fooddelivery.model.user.Driver;
-import com.fooddelivery.model.user.RestaurantStaff;
+import com.fooddelivery.model.user.Manager;
+import com.fooddelivery.model.user.Staff;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -23,7 +26,9 @@ class EndToEndFlowTest {
     private OrderService orderService;
     private MenuService menuService;
     private Customer customer;
-    private RestaurantStaff staff;
+    private Manager manager;
+    private Staff staff;
+    private Chef chef;
     private Driver driver;
     private Restaurant restaurant;
 
@@ -32,10 +37,13 @@ class EndToEndFlowTest {
         dataStore = new DataStore();
         orderService = new OrderService(dataStore);
         menuService = new MenuService(dataStore);
+        StaffManagementService staffManagementService = new StaffManagementService(dataStore);
         customer = (Customer) dataStore.authenticate("customer", DataStore.DEFAULT_PASSWORD);
-        staff = (RestaurantStaff) dataStore.authenticate("staff", DataStore.DEFAULT_PASSWORD);
+        manager = (Manager) dataStore.authenticate("manager", DataStore.DEFAULT_PASSWORD);
+        restaurant = menuService.findRestaurantOf(manager);
+        staff = staffManagementService.createStaffAccount(manager, restaurant, "", "");
+        chef = staffManagementService.createChefAccount(manager, restaurant, "", "");
         driver = (Driver) dataStore.authenticate("driver", DataStore.DEFAULT_PASSWORD);
-        restaurant = menuService.findRestaurantOf(staff);
     }
 
     @Test
@@ -45,10 +53,11 @@ class EndToEndFlowTest {
         Order order = orderService.placeOrder(customer, restaurant, cart, null);
         orderService.payOrder(order, new ExternalPaymentGateway());
 
-        // Staff: CONFIRMED -> PREPARING -> READY
+        // Staff records CONFIRMED -> PREPARING, Chef marks PREPARING -> COOKED, Staff confirms COOKED -> WAITING_FOR_DRIVER
         assertTrue(dataStore.findOrdersByRestaurant(restaurant).contains(order));
-        orderService.acceptOrder(order);
-        orderService.markOrderReady(order);
+        orderService.acceptOrder(staff, order);
+        orderService.markOrderCooked(chef, order);
+        orderService.markOrderReady(staff, order);
 
         // Driver: goes online, picks it up, delivers it
         orderService.setDriverAvailability(driver, true);
@@ -67,8 +76,13 @@ class EndToEndFlowTest {
 
     @Test
     void testIssue8Flow_StaffEditsMenu_CustomerMenuShowsNewData() throws Exception {
-        MenuItem added = menuService.addMenuItem(restaurant, "Pho cuon", "Rolled pho", "60000", true);
-        menuService.updateMenuItem(restaurant, "ITEM_2", "Pho ga dac biet", "Special chicken pho", "48000", false);
+        // Manager edits menu directly
+        MenuItem added = menuService.addMenuItem(manager, restaurant, "Pho cuon", "Rolled pho", "60000", true);
+
+        // Chef requests marking ITEM_2 sold out and changing price; Manager confirms with one click
+        MenuChangeRequest req = menuService.requestUpdateMenuItem(
+                chef, restaurant, "ITEM_2", "Pho ga dac biet", "Special chicken pho", "48000", false, "Out of chicken");
+        menuService.approveMenuChangeRequest(manager, req);
 
         // CustomerMainView reads the restaurant's menu from the same DataStore
         Restaurant forCustomer = dataStore.findRestaurantById(restaurant.getRestaurantId()).orElseThrow();
