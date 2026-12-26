@@ -4,9 +4,12 @@ import com.fooddelivery.exception.AuthenticationException;
 import com.fooddelivery.exception.UserAlreadyExistsException;
 import com.fooddelivery.model.payment.Voucher;
 import com.fooddelivery.model.user.Admin;
+import com.fooddelivery.model.user.Chef;
 import com.fooddelivery.model.user.Customer;
 import com.fooddelivery.model.user.Driver;
+import com.fooddelivery.model.user.Manager;
 import com.fooddelivery.model.user.RestaurantStaff;
+import com.fooddelivery.model.user.Staff;
 import com.fooddelivery.model.user.User;
 import com.fooddelivery.util.PasswordUtil;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,11 +28,16 @@ class DataStoreTest {
     }
 
     @Test
-    void testMockData_NewDataStore_ShouldHaveOneAccountPerRole() {
+    void testMockData_NewDataStore_ShouldHaveCustomerManagerDriverAdminAndManagedRestaurants() {
         assertEquals(1, dataStore.getUsers().stream().filter(u -> u instanceof Customer).count());
-        assertEquals(1, dataStore.getUsers().stream().filter(u -> u instanceof RestaurantStaff).count());
+        assertEquals(1, dataStore.getUsers().stream().filter(u -> u instanceof Manager).count());
+        assertEquals(0, dataStore.getUsers().stream().filter(u -> u instanceof Staff).count());
+        assertEquals(0, dataStore.getUsers().stream().filter(u -> u instanceof Chef).count());
         assertEquals(1, dataStore.getUsers().stream().filter(u -> u instanceof Driver).count());
         assertEquals(1, dataStore.getUsers().stream().filter(u -> u instanceof Admin).count());
+
+        Manager manager = (Manager) dataStore.findUserByUsername("manager").orElseThrow();
+        assertEquals(2, dataStore.findRestaurantsByManager(manager).size());
     }
 
     @Test
@@ -43,9 +51,17 @@ class DataStoreTest {
     @Test
     void testAuthenticate_EachMockAccount_ShouldReturnMatchingRole() throws AuthenticationException {
         assertInstanceOf(Customer.class, dataStore.authenticate("customer", DataStore.DEFAULT_PASSWORD));
-        assertInstanceOf(RestaurantStaff.class, dataStore.authenticate("staff", DataStore.DEFAULT_PASSWORD));
+        assertInstanceOf(Manager.class, dataStore.authenticate("manager", DataStore.DEFAULT_PASSWORD));
         assertInstanceOf(Driver.class, dataStore.authenticate("driver", DataStore.DEFAULT_PASSWORD));
         assertInstanceOf(Admin.class, dataStore.authenticate("admin", DataStore.DEFAULT_PASSWORD));
+    }
+
+    @Test
+    void testNextUsernameWithPrefix_ShouldUseSharedUserNumericId() {
+        int nextId = dataStore.nextUserNumericId("staff");
+        assertTrue(nextId > User.getUserCount());
+        assertEquals("staff_" + nextId, dataStore.nextUsernameWithPrefix("staff"));
+        assertEquals("chef_" + nextId, dataStore.nextUsernameWithPrefix("chef"));
     }
 
     @Test

@@ -5,19 +5,20 @@ import com.fooddelivery.exception.InvalidInputException;
 import com.fooddelivery.exception.UserAlreadyExistsException;
 import com.fooddelivery.model.user.Customer;
 import com.fooddelivery.model.user.Driver;
-import com.fooddelivery.model.user.RestaurantStaff;
+import com.fooddelivery.model.user.Manager;
 import com.fooddelivery.model.user.User;
 import com.fooddelivery.util.PasswordUtil;
 
 import java.util.regex.Pattern;
 
 /**
- * Handles user authentication, account registration, input validation, and user creation.
+ * Handles user authentication, self-service account registration (Customer, Driver, Manager),
+ * input validation, and user creation.
  */
 public class AuthService {
     public static final String ROLE_CUSTOMER = "Customer";
     public static final String ROLE_DRIVER = "Driver";
-    public static final String ROLE_RESTAURANT_STAFF = "Restaurant Staff";
+    public static final String ROLE_MANAGER = "Manager";
 
     public static final int MIN_PASSWORD_LENGTH = 6;
     private static final Pattern EMAIL_PATTERN =
@@ -62,16 +63,35 @@ public class AuthService {
             throw new InvalidInputException(validationError);
         }
 
+        String normalizedRoleSpecific = roleSpecificValue == null ? "" : roleSpecificValue.trim();
         User newUser = createUser(
                 role,
                 username.trim(),
                 PasswordUtil.hash(password),
                 email.trim(),
                 phone.trim(),
-                roleSpecificValue.trim()
+                normalizedRoleSpecific
         );
         this.dataStore.registerUser(newUser);
         return newUser;
+    }
+
+    public static boolean isRegistrableRole(String role) {
+        return ROLE_CUSTOMER.equals(role)
+                || ROLE_DRIVER.equals(role)
+                || ROLE_MANAGER.equals(role);
+    }
+
+    public static boolean requiresRoleSpecificValue(String role) {
+        return ROLE_CUSTOMER.equals(role) || ROLE_DRIVER.equals(role);
+    }
+
+    public static boolean isValidEmail(String email) {
+        return !isBlank(email) && EMAIL_PATTERN.matcher(email.trim()).matches();
+    }
+
+    public static boolean isValidPhone(String phone) {
+        return !isBlank(phone) && PHONE_PATTERN.matcher(phone.trim()).matches();
     }
 
     public static String validateLoginInput(String username, String password) {
@@ -96,16 +116,19 @@ public class AuthService {
         if (isBlank(role)) {
             return "Please select an account role.";
         }
+        if (!isRegistrableRole(role)) {
+            return "Only Customer, Driver, and Manager accounts can be registered here.";
+        }
         if (isBlank(username)) {
             return "Please enter a username.";
         }
-        if (isBlank(email) || !EMAIL_PATTERN.matcher(email.trim()).matches()) {
+        if (!isValidEmail(email)) {
             return "Please enter a valid email address.";
         }
-        if (isBlank(phone) || !PHONE_PATTERN.matcher(phone.trim()).matches()) {
+        if (!isValidPhone(phone)) {
             return "Please enter a valid phone number (9-15 digits).";
         }
-        if (isBlank(roleSpecificValue)) {
+        if (requiresRoleSpecificValue(role) && isBlank(roleSpecificValue)) {
             return "Please enter your " + getRoleSpecificLabelText(role).toLowerCase() + ".";
         }
         if (password == null || password.length() < MIN_PASSWORD_LENGTH) {
@@ -125,21 +148,24 @@ public class AuthService {
             String phone,
             String roleSpecificValue
     ) {
+        if (ROLE_CUSTOMER.equals(role)) {
+            return new Customer(username, passwordHash, email, phone, roleSpecificValue);
+        }
         if (ROLE_DRIVER.equals(role)) {
             return new Driver(username, passwordHash, email, phone, roleSpecificValue);
         }
-        if (ROLE_RESTAURANT_STAFF.equals(role)) {
-            return new RestaurantStaff(username, passwordHash, email, phone, roleSpecificValue);
+        if (ROLE_MANAGER.equals(role)) {
+            return new Manager(username, passwordHash, email, phone);
         }
-        return new Customer(username, passwordHash, email, phone, roleSpecificValue);
+        throw new IllegalArgumentException("Unsupported registration role: " + role);
     }
 
     public static String getRoleSpecificLabelText(String role) {
         if (ROLE_DRIVER.equals(role)) {
             return "Vehicle Number";
         }
-        if (ROLE_RESTAURANT_STAFF.equals(role)) {
-            return "Staff Role";
+        if (ROLE_MANAGER.equals(role)) {
+            return "";
         }
         return "Delivery Address";
     }

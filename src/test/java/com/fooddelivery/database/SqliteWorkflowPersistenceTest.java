@@ -8,13 +8,17 @@ import com.fooddelivery.model.payment.ExternalPaymentGateway;
 import com.fooddelivery.model.restaurant.MenuItem;
 import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.Admin;
+import com.fooddelivery.model.user.Chef;
 import com.fooddelivery.model.user.Customer;
 import com.fooddelivery.model.user.Driver;
+import com.fooddelivery.model.user.Manager;
 import com.fooddelivery.model.user.RestaurantStaff;
+import com.fooddelivery.model.user.Staff;
 import com.fooddelivery.service.AdminService;
 import com.fooddelivery.service.DataStore;
 import com.fooddelivery.service.MenuService;
 import com.fooddelivery.service.OrderService;
+import com.fooddelivery.util.PasswordUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -53,6 +57,7 @@ class SqliteWorkflowPersistenceTest {
         Order order = orderService.placeOrder(customer, restaurant, cart, null);
         orderService.payOrder(order, new ExternalPaymentGateway());
         orderService.acceptOrder(order);
+        orderService.markOrderCooked(order);
         orderService.markOrderReady(order);
         return order;
     }
@@ -67,22 +72,26 @@ class SqliteWorkflowPersistenceTest {
     }
 
     @Test
-    void testSeededStaff_AfterRestart_ShouldKeepAssignedRestaurant() throws Exception {
-        RestaurantStaff staff = (RestaurantStaff) openStore().authenticate("staff", DataStore.DEFAULT_PASSWORD);
+    void testSeededManager_AfterRestart_ShouldOwnBothSampleRestaurants() throws Exception {
+        DataStore restarted = openStore();
+        Manager manager = (Manager) restarted.authenticate("manager", DataStore.DEFAULT_PASSWORD);
 
-        assertEquals("RES_1", staff.getRestaurantId());
+        assertEquals(2, new MenuService(restarted).findRestaurantsOf(manager).size());
+        assertTrue(restarted.findRestaurantById("RES_1").orElseThrow().isManagedBy(manager));
+        assertTrue(restarted.findRestaurantById("RES_2").orElseThrow().isManagedBy(manager));
     }
 
     @Test
-    void testAssignRestaurant_AfterRestart_ShouldPersistAssignment() throws Exception {
-        RestaurantStaff staff = (RestaurantStaff) store.authenticate("staff", DataStore.DEFAULT_PASSWORD);
-        staff.setRestaurantId(null);
-        store.updateUser(staff);
+    void testManagerCreateMultipleRestaurants_AfterRestart_ShouldPersistOwnership() throws Exception {
+        Manager manager = (Manager) store.authenticate("manager", DataStore.DEFAULT_PASSWORD);
+        MenuService menuService = new MenuService(store);
 
-        new MenuService(store).assignRestaurant(staff, store.findRestaurantById("RES_2").orElseThrow());
+        Restaurant created = menuService.createRestaurant(manager, "Bun Bo Hue", "88 Bach Mai");
 
-        RestaurantStaff reloaded = (RestaurantStaff) openStore().authenticate("staff", DataStore.DEFAULT_PASSWORD);
-        assertEquals("RES_2", reloaded.getRestaurantId());
+        DataStore restarted = openStore();
+        Manager reloaded = (Manager) restarted.authenticate("manager", DataStore.DEFAULT_PASSWORD);
+        assertEquals(3, new MenuService(restarted).findRestaurantsOf(reloaded).size());
+        assertTrue(restarted.findRestaurantById(created.getRestaurantId()).orElseThrow().isManagedBy(reloaded));
     }
 
     @Test
@@ -108,7 +117,7 @@ class SqliteWorkflowPersistenceTest {
         orderService.rejectOrder(rejected);
 
         DataStore restarted = openStore();
-        assertEquals(OrderStatus.READY, restarted.findOrderById(ready.getOrderId()).orElseThrow().getStatus());
+        assertEquals(OrderStatus.WAITING_FOR_DRIVER, restarted.findOrderById(ready.getOrderId()).orElseThrow().getStatus());
         assertEquals(OrderStatus.CANCELLED, restarted.findOrderById(rejected.getOrderId()).orElseThrow().getStatus());
     }
 
@@ -125,7 +134,7 @@ class SqliteWorkflowPersistenceTest {
         Order reloadedOrder = restarted.findOrderById(order.getOrderId()).orElseThrow();
         assertEquals(OrderStatus.DELIVERING, reloadedOrder.getStatus());
         assertSame(reloadedDriver, reloadedOrder.getDriver());
-        assertFalse(reloadedDriver.isAvailable());
+        assertTrue(reloadedDriver.isAvailable());
         assertSame(reloadedOrder, new OrderService(restarted).getCurrentDelivery(reloadedDriver));
     }
 
@@ -162,20 +171,18 @@ class SqliteWorkflowPersistenceTest {
     }
 
     @Test
-    void testAdminRestaurants_AfterRestart_ShouldPersistAddAndDeleteWithOrderHistory() throws Exception {
-        AdminService adminService = new AdminService(store);
-        Restaurant added = adminService.addRestaurant("Com Tam", "5 Giai Phong");
-        placeDeliveredOrder();
-        Restaurant res1 = store.findRestaurantById("RES_1").orElseThrow();
+    void testManagerCreateAndAssignRestaurant_AfterRestart_ShouldPersistRestaurantAndLink() throws Exception {
+        Manager newManager = new Manager("mgr_new", PasswordUtil.hash("123456"), "mn@mail.com", "0909000111");
+        store.registerUser(newManager);
+        MenuService menuService = new MenuService(store);
 
-        adminService.deleteRestaurant(res1);
+        Restaurant created = menuService.createRestaurant(newManager, "Com Tam", "5 Giai Phong");
 
         DataStore restarted = openStore();
-        assertTrue(restarted.findRestaurantById(added.getRestaurantId()).isPresent());
-        assertTrue(restarted.findRestaurantById("RES_1").isEmpty());
-        assertTrue(restarted.getOrders().isEmpty());
-        RestaurantStaff staff = (RestaurantStaff) restarted.authenticate("staff", DataStore.DEFAULT_PASSWORD);
-        assertFalse(staff.hasRestaurant());
+        Restaurant reloadedRestaurant = restarted.findRestaurantById(created.getRestaurantId()).orElseThrow();
+        Manager reloadedManager = assertInstanceOf(Manager.class, restarted.authenticate("mgr_new", "123456"));
+        assertTrue(reloadedRestaurant.isManagedBy(reloadedManager));
+        assertEquals(1, new MenuService(restarted).findRestaurantsOf(reloadedManager).size());
     }
 
     @Test
@@ -212,6 +219,12 @@ class SqliteWorkflowPersistenceTest {
                         + "status TEXT NOT NULL, voucher_code TEXT)");
                 stmt.execute("INSERT INTO users (user_id, user_type, username, password_hash) "
                         + "VALUES ('USER_900', 'CUSTOMER', 'legacy', 'x:y')");
+                stmt.execute("INSERT INTO users (user_id, user_type, username, password_hash, staff_id, staff_role) "
+                        + "VALUES ('USER_901', 'RESTAURANT_STAFF', 'legacy_mgr', 'x:y', 'STAFF_90', 'Manager')");
+                stmt.execute("INSERT INTO users (user_id, user_type, username, password_hash, staff_id, staff_role) "
+                        + "VALUES ('USER_902', 'RESTAURANT_STAFF', 'legacy_chef', 'x:y', 'STAFF_91', 'Chef')");
+                stmt.execute("INSERT INTO users (user_id, user_type, username, password_hash, staff_id, staff_role) "
+                        + "VALUES ('USER_903', 'RESTAURANT_STAFF', 'legacy_staff', 'x:y', 'STAFF_92', 'Cashier')");
             }
         });
 
@@ -219,6 +232,9 @@ class SqliteWorkflowPersistenceTest {
 
         assertTrue(migrated.findUserByUsername("legacy").isPresent());
         assertFalse(migrated.findUserByUsername("legacy").orElseThrow().isLocked());
+        assertInstanceOf(Manager.class, migrated.findUserByUsername("legacy_mgr").orElseThrow());
+        assertInstanceOf(Chef.class, migrated.findUserByUsername("legacy_chef").orElseThrow());
+        assertInstanceOf(Staff.class, migrated.findUserByUsername("legacy_staff").orElseThrow());
         boolean hasDriverColumn = migrated.getDatabaseManager().query(conn -> {
             try (Statement stmt = conn.createStatement();
                  ResultSet rs = stmt.executeQuery("PRAGMA table_info(orders)")) {

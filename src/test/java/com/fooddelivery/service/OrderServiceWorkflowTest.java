@@ -5,8 +5,11 @@ import com.fooddelivery.model.order.Cart;
 import com.fooddelivery.model.order.Order;
 import com.fooddelivery.model.order.OrderStatus;
 import com.fooddelivery.model.restaurant.Restaurant;
+import com.fooddelivery.model.user.Chef;
 import com.fooddelivery.model.user.Customer;
 import com.fooddelivery.model.user.Driver;
+import com.fooddelivery.model.user.Manager;
+import com.fooddelivery.model.user.Staff;
 import com.fooddelivery.util.PasswordUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +44,7 @@ class OrderServiceWorkflowTest {
     private Order readyOrder() throws Exception {
         Order order = newOrder();
         orderService.acceptOrder(order);
+        orderService.markOrderCooked(order);
         orderService.markOrderReady(order);
         return order;
     }
@@ -90,17 +94,41 @@ class OrderServiceWorkflowTest {
     }
 
     @Test
-    void testDeliverOrder_AvailableDriver_ShouldAssignAndStartDelivering() throws Exception {
-        Order order = readyOrder();
+    void testDeliverOrder_AvailableDriver_ShouldAssignAndAllowUpToFiveConcurrentOrders() throws Exception {
         orderService.setDriverAvailability(driver, true);
+        Order first = readyOrder();
 
-        orderService.deliverOrder(driver, order);
+        orderService.deliverOrder(driver, first);
 
-        assertSame(driver, order.getDriver());
-        assertEquals(OrderStatus.DELIVERING, order.getStatus());
-        assertFalse(driver.isAvailable());
-        assertSame(order, orderService.getCurrentDelivery(driver));
+        assertSame(driver, first.getDriver());
+        assertEquals(OrderStatus.DELIVERING, first.getStatus());
+        assertTrue(driver.isAvailable());
+        assertEquals(1, orderService.getCurrentDeliveries(driver).size());
+        assertSame(first, orderService.getCurrentDelivery(driver));
         assertTrue(dataStore.findOrdersWaitingForDriver().isEmpty());
+
+        // Driver can pick up 4 more orders (total 5) before reaching capacity.
+        for (int i = 2; i <= OrderService.MAX_ACTIVE_DELIVERIES; i++) {
+            Order next = readyOrder();
+            orderService.deliverOrder(driver, next);
+            assertEquals(i, orderService.getCurrentDeliveries(driver).size());
+            assertEquals(i < OrderService.MAX_ACTIVE_DELIVERIES, driver.isAvailable());
+        }
+
+        // At capacity (5/5), driver is auto-marked unavailable and cannot take a 6th order or turn Available back on.
+        Order sixth = readyOrder();
+        assertFalse(driver.isAvailable());
+        assertThrows(InvalidOperationException.class, () -> orderService.setDriverAvailability(driver, true));
+        assertThrows(InvalidOperationException.class, () -> orderService.deliverOrder(driver, sixth));
+
+        // Completing 1 order frees capacity and automatically restores availability.
+        orderService.completeDelivery(driver, first);
+        assertEquals(OrderStatus.DELIVERED, first.getStatus());
+        assertEquals(OrderService.MAX_ACTIVE_DELIVERIES - 1, orderService.getCurrentDeliveries(driver).size());
+        assertTrue(driver.isAvailable());
+
+        orderService.deliverOrder(driver, sixth);
+        assertEquals(OrderService.MAX_ACTIVE_DELIVERIES, orderService.getCurrentDeliveries(driver).size());
     }
 
     @Test
@@ -132,12 +160,16 @@ class OrderServiceWorkflowTest {
     }
 
     @Test
-    void testSetDriverAvailability_WhileDelivering_ShouldThrowInvalidOperation() throws Exception {
+    void testSetDriverAvailability_WhileUnderCapacity_ShouldAllowTogglingOfflineAndOnline() throws Exception {
         Order order = readyOrder();
         orderService.setDriverAvailability(driver, true);
         orderService.deliverOrder(driver, order);
 
-        assertThrows(InvalidOperationException.class, () -> orderService.setDriverAvailability(driver, true));
+        orderService.setDriverAvailability(driver, false);
+        assertFalse(driver.isAvailable());
+
+        orderService.setDriverAvailability(driver, true);
+        assertTrue(driver.isAvailable());
     }
 
     @Test
@@ -173,5 +205,52 @@ class OrderServiceWorkflowTest {
 
         assertThrows(IllegalArgumentException.class, () -> orderService.submitReview(order, 0, "Bad"));
         assertNull(order.getReview());
+    }
+
+    @Test
+    void testRoleBasedOrderWorkflow_StaffChefManager_ShouldEnforceStrictHandoff() throws Exception {
+        Manager manager = (Manager) dataStore.authenticate("manager", DataStore.DEFAULT_PASSWORD);
+        StaffManagementService staffMgmt = new StaffManagementService(dataStore);
+        Staff staff1 = staffMgmt.createStaffAccount(manager, restaurant, "", "");
+        Staff staff2 = staffMgmt.createStaffAccount(manager, restaurant, "", "");
+        Chef chef = staffMgmt.createChefAccount(manager, restaurant, "", "");
+        Restaurant res2 = dataStore.findRestaurantById("RES_2").orElseThrow();
+        Staff otherRestaurantStaff = staffMgmt.createStaffAccount(manager, res2, "", "");
+
+        Order order = newOrder();
+
+        // Chef only sees orders sent by Staff (not PENDING/CONFIRMED orders).
+        assertTrue(orderService.getRestaurantOrdersForStaff(chef, restaurant, OrderService.FILTER_ALL).isEmpty());
+
+        // Chef, Manager, and other-restaurant Staff cannot accept incoming orders.
+        assertThrows(InvalidOperationException.class, () -> orderService.acceptOrder(chef, order));
+        assertThrows(InvalidOperationException.class, () -> orderService.rejectOrder(chef, order));
+        assertThrows(InvalidOperationException.class, () -> orderService.acceptOrder(manager, order));
+        assertThrows(InvalidOperationException.class, () -> orderService.acceptOrder(otherRestaurantStaff, order));
+
+        // Step 1: Staff records order -> PREPARING (sent to Chef).
+        orderService.acceptOrder(staff1, order);
+        assertEquals(OrderStatus.PREPARING, order.getStatus());
+        assertEquals(1, orderService.getRestaurantOrdersForStaff(chef, restaurant, OrderService.FILTER_PREPARING).size());
+
+        // Staff and Manager cannot mark cooking completed, and Staff cannot skip directly to READY.
+        assertThrows(InvalidOperationException.class, () -> orderService.markOrderCooked(staff1, order));
+        assertThrows(InvalidOperationException.class, () -> orderService.markOrderCooked(manager, order));
+        assertThrows(InvalidOperationException.class, () -> orderService.markOrderReady(staff1, order));
+
+        // Step 2: Chef completes cooking -> COOKED (notifies any Staff to report ready).
+        orderService.markOrderCooked(chef, order);
+        assertEquals(OrderStatus.COOKED, order.getStatus());
+        assertEquals(1, orderService.countCookedOrders(restaurant));
+        assertTrue(dataStore.findOrdersWaitingForDriver().isEmpty());
+
+        // Chef and Manager cannot confirm COOKED -> READY.
+        assertThrows(InvalidOperationException.class, () -> orderService.markOrderReady(chef, order));
+        assertThrows(InvalidOperationException.class, () -> orderService.markOrderReady(manager, order));
+
+        // Step 3: Any Staff of the restaurant (e.g. staff_2) confirms -> WAITING_FOR_DRIVER -> Driver can pick up.
+        orderService.markOrderReady(staff2, order);
+        assertEquals(OrderStatus.WAITING_FOR_DRIVER, order.getStatus());
+        assertEquals(1, dataStore.findOrdersWaitingForDriver().size());
     }
 }

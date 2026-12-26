@@ -43,7 +43,8 @@ class OrderServiceTest {
         Order order = orderService.placeOrder(customer, restaurant, cart, null);
         orderService.payOrder(order, new ExternalPaymentGateway());
         orderService.updateOrderStatus(order, OrderStatus.PREPARING);
-        orderService.updateOrderStatus(order, OrderStatus.READY);
+        orderService.updateOrderStatus(order, OrderStatus.COOKED);
+        orderService.updateOrderStatus(order, OrderStatus.WAITING_FOR_DRIVER);
         orderService.updateOrderStatus(order, OrderStatus.DELIVERING);
         orderService.updateOrderStatus(order, OrderStatus.DELIVERED);
         return order;
@@ -196,7 +197,8 @@ class OrderServiceTest {
         Order secondOrder = orderService.placeOrder(customer, restaurant, secondCart, null);
         orderService.payOrder(secondOrder, new ExternalPaymentGateway());
         orderService.updateOrderStatus(secondOrder, OrderStatus.PREPARING);
-        orderService.updateOrderStatus(secondOrder, OrderStatus.READY);
+        orderService.updateOrderStatus(secondOrder, OrderStatus.COOKED);
+        orderService.updateOrderStatus(secondOrder, OrderStatus.WAITING_FOR_DRIVER);
         orderService.updateOrderStatus(secondOrder, OrderStatus.DELIVERING);
         orderService.updateOrderStatus(secondOrder, OrderStatus.DELIVERED);
         orderService.submitReview(secondOrder, 4, "Very good");

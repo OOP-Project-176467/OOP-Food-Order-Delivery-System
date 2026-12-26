@@ -1,5 +1,7 @@
 package com.fooddelivery.model.restaurant;
 
+import com.fooddelivery.model.user.User;
+
 import java.util.Objects;
 
 public class Restaurant {
@@ -7,9 +9,14 @@ public class Restaurant {
     private String name;
     private String address;
     private float rating;
+    private String managerId;
     private final Menu menu;
 
     public Restaurant(String restaurantId, String name, String address) {
+        this(restaurantId, name, address, null);
+    }
+
+    public Restaurant(String restaurantId, String name, String address, String managerId) {
         if (restaurantId == null || restaurantId.isBlank()) {
             throw new IllegalArgumentException("Restaurant ID must not be blank");
         }
@@ -17,6 +24,7 @@ public class Restaurant {
         this.name = validateNonBlank(name, "Restaurant name");
         this.address = validateNonBlank(address, "Restaurant address");
         this.rating = 0f;
+        this.managerId = normalizeOptional(managerId);
         this.menu = new Menu("MENU_" + restaurantId);
     }
 
@@ -25,6 +33,10 @@ public class Restaurant {
             throw new IllegalArgumentException(fieldName + " must not be blank");
         }
         return value;
+    }
+
+    private static String normalizeOptional(String value) {
+        return (value == null || value.isBlank()) ? null : value.trim();
     }
 
     public String getRestaurantId() { return this.restaurantId; }
@@ -41,6 +53,17 @@ public class Restaurant {
             throw new IllegalArgumentException("Rating must be between 0.0 and 5.0");
         }
         this.rating = rating;
+    }
+
+    public String getManagerId() { return this.managerId; }
+    public void setManagerId(String managerId) { this.managerId = normalizeOptional(managerId); }
+
+    public boolean hasManager() {
+        return this.managerId != null && !this.managerId.isBlank();
+    }
+
+    public boolean isManagedBy(User user) {
+        return user != null && this.managerId != null && this.managerId.equals(user.getUserId());
     }
 
     public Menu getMenu() { return this.menu; }

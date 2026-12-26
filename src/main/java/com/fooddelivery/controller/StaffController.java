@@ -7,6 +7,7 @@ import com.fooddelivery.exception.ItemNotFoundException;
 import com.fooddelivery.model.order.Order;
 import com.fooddelivery.model.order.OrderStatus;
 import com.fooddelivery.model.payment.Payment;
+import com.fooddelivery.model.restaurant.MenuChangeRequest;
 import com.fooddelivery.model.restaurant.MenuItem;
 import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.RestaurantStaff;
@@ -29,6 +30,8 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
@@ -42,7 +45,10 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * Controller for StaffView.fxml: restaurant staff process incoming orders and manage their restaurant's menu.
+ * Controller for StaffView.fxml:
+ * - Manager: modifies Menu directly, confirms/rejects Menu Change Requests, monitors orders, opens team management.
+ * - Staff: records incoming orders (sends to kitchen), confirms cooked orders to notify ready, requests menu changes.
+ * - Chef: receives kitchen orders from Staff, marks cooking completed for Staff to report, requests menu changes.
  */
 public class StaffController {
     static final String STATUS_AVAILABLE = "AVAILABLE";
@@ -51,10 +57,21 @@ public class StaffController {
     @FXML private BorderPane rootPane;
     @FXML private Label welcomeLabel;
     @FXML private Label restaurantChip;
-    @FXML private VBox assignBox;
-    @FXML private ComboBox<Restaurant> restaurantComboBox;
+    @FXML private ComboBox<Restaurant> managerRestaurantComboBox;
+    @FXML private Button newRestaurantButton;
+    @FXML private Button manageTeamButton;
+    @FXML private ScrollPane createRestaurantBox;
+    @FXML private Label createRestaurantTitleLabel;
+    @FXML private TextField newRestaurantNameField;
+    @FXML private TextField newRestaurantAddressField;
+    @FXML private Button cancelCreateRestaurantButton;
+    @FXML private VBox unassignedNoticeBox;
     @FXML private TabPane mainTabPane;
+    @FXML private Tab ordersTab;
+    @FXML private Tab menuTab;
+    @FXML private Tab menuRequestsTab;
 
+    @FXML private Label ordersSectionTitleLabel;
     @FXML private Label orderCountLabel;
     @FXML private ComboBox<String> orderFilterComboBox;
     @FXML private TableView<Order> ordersTable;
@@ -73,7 +90,9 @@ public class StaffController {
     @FXML private Label detailDriverLabel;
     @FXML private ListView<String> detailItemsList;
     @FXML private Label detailTotalLabel;
+    @FXML private Label orderActionHintLabel;
     @FXML private Button acceptOrderButton;
+    @FXML private Button cookedOrderButton;
     @FXML private Button readyOrderButton;
     @FXML private Button rejectOrderButton;
 
@@ -85,20 +104,52 @@ public class StaffController {
     @FXML private TableColumn<MenuItem, String> itemPriceColumn;
     @FXML private TableColumn<MenuItem, String> itemAvailableColumn;
     @FXML private Label formTitleLabel;
+    @FXML private Label menuFormSubtitleLabel;
     @FXML private TextField itemNameField;
     @FXML private TextArea itemDescriptionArea;
     @FXML private TextField itemPriceField;
     @FXML private CheckBox itemAvailableCheckBox;
+    @FXML private VBox requestNoteBox;
+    @FXML private TextField itemRequestNoteField;
     @FXML private Button addItemButton;
     @FXML private Button saveItemButton;
     @FXML private Button deleteItemButton;
+
+    @FXML private Label requestsSectionTitleLabel;
+    @FXML private Label requestCountLabel;
+    @FXML private ComboBox<String> requestFilterComboBox;
+    @FXML private TableView<MenuChangeRequest> requestsTable;
+    @FXML private TableColumn<MenuChangeRequest, String> requestIdColumn;
+    @FXML private TableColumn<MenuChangeRequest, String> requestTypeColumn;
+    @FXML private TableColumn<MenuChangeRequest, String> requestByColumn;
+    @FXML private TableColumn<MenuChangeRequest, String> requestItemColumn;
+    @FXML private TableColumn<MenuChangeRequest, String> requestStatusColumn;
+    @FXML private Label noRequestSelectedLabel;
+    @FXML private VBox requestDetailsBox;
+    @FXML private Label detailRequestIdLabel;
+    @FXML private Label detailRequestTypeLabel;
+    @FXML private Label detailRequestStatusLabel;
+    @FXML private Label detailRequestByLabel;
+    @FXML private Label detailRequestTimeLabel;
+    @FXML private Label detailRequestTargetLabel;
+    @FXML private Label detailRequestNameLabel;
+    @FXML private Label detailRequestDescLabel;
+    @FXML private Label detailRequestPriceLabel;
+    @FXML private Label detailRequestAvailLabel;
+    @FXML private Label detailRequestNoteLabel;
+    @FXML private Label detailRequestReviewedLabel;
+    @FXML private Button approveRequestButton;
+    @FXML private Button rejectRequestButton;
 
     private final OrderService orderService = new OrderService();
     private final MenuService menuService = new MenuService();
     private final ObservableList<Order> orders = FXCollections.observableArrayList();
     private final ObservableList<MenuItem> menuItems = FXCollections.observableArrayList();
+    private final ObservableList<MenuChangeRequest> menuRequests = FXCollections.observableArrayList();
     private RestaurantStaff staff;
     private Restaurant restaurant;
+    private boolean creatingNewRestaurant = false;
+    private boolean updatingRestaurantPicker = false;
 
     @FXML
     public void initialize() {
@@ -113,62 +164,169 @@ public class StaffController {
 
         setupOrdersTab();
         setupMenuTab();
+        setupMenuRequestsTab();
         setupRestaurantPicker();
 
         loadRestaurant();
-        ViewRefresher.attach(rootPane, this::refreshOrders);
+        ViewRefresher.attach(rootPane, this::refreshLiveData);
     }
 
-    // ------------------------------------------------------------------ restaurant assignment
+    // ------------------------------------------------------------------ restaurant selection & creation
 
     private void setupRestaurantPicker() {
-        restaurantComboBox.setCellFactory(list -> new RestaurantCell());
-        restaurantComboBox.setButtonCell(new RestaurantCell());
+        managerRestaurantComboBox.setCellFactory(list -> new RestaurantCell());
+        managerRestaurantComboBox.setButtonCell(new RestaurantCell());
+        managerRestaurantComboBox.valueProperty().addListener((obs, oldRes, newRes) -> {
+            if (updatingRestaurantPicker || newRes == null) {
+                return;
+            }
+            restaurant = newRes;
+            AppSession.getInstance().setCurrentRestaurant(newRes);
+            creatingNewRestaurant = false;
+            updateWorkspaceVisibility(true);
+            refreshLiveData();
+        });
     }
 
     private void loadRestaurant() {
-        restaurant = menuService.findRestaurantOf(staff);
-        boolean assigned = restaurant != null;
-        assignBox.setVisible(!assigned);
-        assignBox.setManaged(!assigned);
-        mainTabPane.setVisible(assigned);
-        mainTabPane.setManaged(assigned);
-        restaurantChip.setVisible(assigned);
-        if (!assigned) {
-            restaurantComboBox.getItems().setAll(menuService.searchRestaurants(""));
+        List<Restaurant> managed = menuService.findRestaurantsOf(staff);
+        boolean hasAny = !managed.isEmpty();
+
+        if (!hasAny) {
+            restaurant = null;
+            AppSession.getInstance().setCurrentRestaurant(null);
+            creatingNewRestaurant = staff.canCreateRestaurant();
+            updateWorkspaceVisibility(false);
             return;
         }
-        restaurantChip.setText(restaurant.getName());
-        refreshOrders();
-        refreshMenu();
+
+        Restaurant preferred = AppSession.getInstance().getCurrentRestaurant();
+        if (preferred != null && managed.contains(preferred)) {
+            restaurant = managed.get(managed.indexOf(preferred));
+        } else if (restaurant != null && managed.contains(restaurant)) {
+            restaurant = managed.get(managed.indexOf(restaurant));
+        } else {
+            restaurant = managed.get(0);
+        }
+        AppSession.getInstance().setCurrentRestaurant(restaurant);
+
+        if (staff.canCreateRestaurant()) {
+            updatingRestaurantPicker = true;
+            try {
+                managerRestaurantComboBox.getItems().setAll(managed);
+                managerRestaurantComboBox.setValue(restaurant);
+            } finally {
+                updatingRestaurantPicker = false;
+            }
+        } else {
+            restaurantChip.setText(restaurant.getName());
+        }
+
+        updateWorkspaceVisibility(true);
+        refreshLiveData();
+    }
+
+    private void updateWorkspaceVisibility(boolean hasRestaurant) {
+        boolean isManager = staff.canCreateRestaurant();
+        boolean showCreate = isManager && (!hasRestaurant || creatingNewRestaurant);
+        boolean showUnassigned = !isManager && !hasRestaurant;
+        boolean showTabs = hasRestaurant && !showCreate;
+
+        createRestaurantBox.setVisible(showCreate);
+        createRestaurantBox.setManaged(showCreate);
+        if (showCreate) {
+            createRestaurantTitleLabel.setText(hasRestaurant ? "Create Another Restaurant" : "Create Your Restaurant");
+            setButtonShown(cancelCreateRestaurantButton, hasRestaurant);
+        }
+
+        unassignedNoticeBox.setVisible(showUnassigned);
+        unassignedNoticeBox.setManaged(showUnassigned);
+        mainTabPane.setVisible(showTabs);
+        mainTabPane.setManaged(showTabs);
+
+        boolean showChip = !isManager && hasRestaurant;
+        restaurantChip.setVisible(showChip);
+        restaurantChip.setManaged(showChip);
+
+        boolean showPicker = isManager && hasRestaurant;
+        managerRestaurantComboBox.setVisible(showPicker);
+        managerRestaurantComboBox.setManaged(showPicker);
+        setButtonShown(newRestaurantButton, showPicker && !showCreate);
+        setButtonShown(manageTeamButton, hasRestaurant && staff.canManageStaff());
     }
 
     @FXML
-    private void handleAssignRestaurant() {
-        Restaurant selected = restaurantComboBox.getValue();
-        if (selected == null) {
-            AlertHelper.showWarning("No Restaurant Selected", "Please choose the restaurant you work at.");
+    private void handleShowCreateRestaurant() {
+        if (!staff.canCreateRestaurant()) {
             return;
         }
-        try {
-            menuService.assignRestaurant(staff, selected);
-        } catch (InvalidOperationException e) {
-            AlertHelper.showError("Cannot Link Restaurant", e.getMessage());
+        creatingNewRestaurant = true;
+        newRestaurantNameField.clear();
+        newRestaurantAddressField.clear();
+        updateWorkspaceVisibility(restaurant != null);
+    }
+
+    @FXML
+    private void handleCancelCreateRestaurant() {
+        if (restaurant == null) {
+            return;
         }
-        loadRestaurant();
+        creatingNewRestaurant = false;
+        updateWorkspaceVisibility(true);
+    }
+
+    @FXML
+    private void handleCreateRestaurant() {
+        try {
+            Restaurant created = menuService.createRestaurant(
+                    staff, newRestaurantNameField.getText(), newRestaurantAddressField.getText());
+            newRestaurantNameField.clear();
+            newRestaurantAddressField.clear();
+            creatingNewRestaurant = false;
+            restaurant = created;
+            AppSession.getInstance().setCurrentRestaurant(created);
+            AlertHelper.showSuccess("Restaurant Created",
+                    "\"" + created.getName() + "\" (" + created.getRestaurantId()
+                            + ") has been created under your manager account.");
+            loadRestaurant();
+        } catch (InvalidInputException e) {
+            AlertHelper.showWarning("Invalid Restaurant", e.getMessage());
+        } catch (InvalidOperationException e) {
+            AlertHelper.showError("Cannot Create Restaurant", e.getMessage());
+        }
     }
 
     // ------------------------------------------------------------------ orders tab
 
+    private boolean isKitchenOnlyRole() {
+        return staff.canMarkCookingDone() && !staff.canAcceptOrRejectOrder();
+    }
+
     private void setupOrdersTab() {
-        orderFilterComboBox.getItems().setAll(
-                OrderService.FILTER_ACTIVE,
-                OrderService.FILTER_NEW,
-                OrderService.FILTER_PREPARING,
-                OrderService.FILTER_DONE,
-                OrderService.FILTER_ALL
-        );
-        orderFilterComboBox.setValue(OrderService.FILTER_ACTIVE);
+        if (isKitchenOnlyRole()) {
+            ordersTab.setText("Kitchen Queue");
+            ordersSectionTitleLabel.setText("Cooking Requests from Staff");
+            orderFilterComboBox.getItems().setAll(
+                    OrderService.FILTER_PREPARING,
+                    OrderService.FILTER_COOKED,
+                    OrderService.FILTER_ACTIVE,
+                    OrderService.FILTER_DONE,
+                    OrderService.FILTER_ALL
+            );
+            orderFilterComboBox.setValue(OrderService.FILTER_PREPARING);
+        } else {
+            ordersTab.setText(staff.canAcceptOrRejectOrder() ? "Incoming Orders" : "Orders Monitor");
+            ordersSectionTitleLabel.setText(staff.canAcceptOrRejectOrder() ? "Orders" : "Restaurant Orders");
+            orderFilterComboBox.getItems().setAll(
+                    OrderService.FILTER_ACTIVE,
+                    OrderService.FILTER_NEW,
+                    OrderService.FILTER_COOKED,
+                    OrderService.FILTER_PREPARING,
+                    OrderService.FILTER_DONE,
+                    OrderService.FILTER_ALL
+            );
+            orderFilterComboBox.setValue(OrderService.FILTER_ACTIVE);
+        }
         orderFilterComboBox.valueProperty().addListener((obs, oldValue, newValue) -> refreshOrders());
 
         ordersTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
@@ -187,18 +345,40 @@ public class StaffController {
         showOrderDetails(null);
     }
 
+    private void refreshLiveData() {
+        if (restaurant == null) {
+            return;
+        }
+        refreshOrders();
+        refreshMenu();
+        refreshMenuRequests();
+    }
+
     /** Reloads this restaurant's orders; also called every few seconds by the auto-refresh timer. */
     private void refreshOrders() {
         if (restaurant == null) {
             return;
         }
         Order selected = ordersTable.getSelectionModel().getSelectedItem();
-        List<Order> visible = orderService.getRestaurantOrders(restaurant, orderFilterComboBox.getValue());
+        List<Order> visible = orderService.getRestaurantOrdersForStaff(staff, restaurant, orderFilterComboBox.getValue());
         orders.setAll(visible);
         ordersTable.refresh();
 
-        long newCount = orderService.countNewOrders(restaurant);
-        orderCountLabel.setText(visible.size() + " shown • " + newCount + " new");
+        if (isKitchenOnlyRole()) {
+            long toCook = orderService.countPreparingOrders(restaurant);
+            long cooked = orderService.countCookedOrders(restaurant);
+            orderCountLabel.setText(visible.size() + " shown • " + toCook + " to cook • " + cooked + " awaiting staff");
+            ordersTab.setText(toCook > 0 ? "Kitchen Queue (" + toCook + ")" : "Kitchen Queue");
+        } else {
+            long newCount = orderService.countNewOrders(restaurant);
+            long cookedCount = orderService.countCookedOrders(restaurant);
+            orderCountLabel.setText(visible.size() + " shown • " + newCount + " new • " + cookedCount + " cooked (notify driver)");
+            if (staff.canAcceptOrRejectOrder()) {
+                long attention = newCount + cookedCount;
+                ordersTab.setText(attention > 0 ? "Incoming Orders (" + attention + ")" : "Incoming Orders");
+            }
+        }
+
         if (selected != null && orders.contains(selected)) {
             ordersTable.getSelectionModel().select(selected);
         }
@@ -229,9 +409,42 @@ public class StaffController {
         detailTotalLabel.setText(FormatUtil.formatCurrency(order.getTotalAmount()));
 
         boolean isNew = OrderService.isNewOrder(order);
-        setButtonShown(acceptOrderButton, isNew);
-        setButtonShown(rejectOrderButton, isNew);
-        setButtonShown(readyOrderButton, order.getStatus() == OrderStatus.PREPARING);
+        boolean isPreparing = order.getStatus() == OrderStatus.PREPARING;
+        boolean isCooked = order.getStatus() == OrderStatus.COOKED;
+
+        setButtonShown(acceptOrderButton, isNew && staff.canAcceptOrRejectOrder());
+        setButtonShown(rejectOrderButton, isNew && staff.canAcceptOrRejectOrder());
+        setButtonShown(cookedOrderButton, isPreparing && staff.canMarkCookingDone());
+        setButtonShown(readyOrderButton, isCooked && staff.canConfirmCookedOrder());
+
+        String hint = resolveOrderActionHint(order);
+        boolean showHint = hint != null && !hint.isBlank();
+        orderActionHintLabel.setText(showHint ? hint : "");
+        orderActionHintLabel.setVisible(showHint);
+        orderActionHintLabel.setManaged(showHint);
+    }
+
+    private String resolveOrderActionHint(Order order) {
+        if (staff.canManageMenu() && !staff.canAcceptOrRejectOrder() && !staff.canMarkCookingDone()) {
+            return "Monitoring view: Staff records & reports orders, and Chef handles cooking.";
+        }
+        if (staff.canConfirmCookedOrder()) {
+            if (order.getStatus() == OrderStatus.PREPARING) {
+                return "Sent to kitchen — waiting for Chef to finish cooking.";
+            }
+            if (order.getStatus() == OrderStatus.COOKED) {
+                return "Chef marked cooking completed — confirm below to set Waiting for Driver.";
+            }
+        }
+        if (staff.canMarkCookingDone()) {
+            if (order.getStatus() == OrderStatus.PREPARING) {
+                return "Cooking request from Staff — mark completed once cooked so Staff can request driver pickup.";
+            }
+            if (order.getStatus() == OrderStatus.COOKED) {
+                return "Waiting for a Staff member to confirm and notify drivers.";
+            }
+        }
+        return "";
     }
 
     private static void setButtonShown(Button button, boolean shown) {
@@ -246,9 +459,26 @@ public class StaffController {
             return;
         }
         try {
-            orderService.acceptOrder(order);
+            orderService.acceptOrder(staff, order);
+            AlertHelper.showSuccess("Sent to Kitchen", order.getOrderId() + " has been recorded and sent to Chef for cooking.");
         } catch (InvalidOperationException e) {
             AlertHelper.showError("Cannot Accept Order", e.getMessage());
+        }
+        refreshOrders();
+    }
+
+    @FXML
+    private void handleMarkCooked() {
+        Order order = requireSelectedOrder();
+        if (order == null) {
+            return;
+        }
+        try {
+            orderService.markOrderCooked(staff, order);
+            AlertHelper.showSuccess("Cooking Completed", order.getOrderId()
+                    + " has been marked as cooked. Staff has been notified to confirm and report ready.");
+        } catch (InvalidOperationException e) {
+            AlertHelper.showError("Cannot Update Order", e.getMessage());
         }
         refreshOrders();
     }
@@ -260,8 +490,8 @@ public class StaffController {
             return;
         }
         try {
-            orderService.markOrderReady(order);
-            AlertHelper.showSuccess("Order Ready", order.getOrderId() + " is ready. Drivers can now pick it up.");
+            orderService.markOrderReady(staff, order);
+            AlertHelper.showSuccess("Waiting for Driver", order.getOrderId() + " is now waiting for a driver to pick it up.");
         } catch (InvalidOperationException e) {
             AlertHelper.showError("Cannot Update Order", e.getMessage());
         }
@@ -278,7 +508,7 @@ public class StaffController {
             return;
         }
         try {
-            orderService.rejectOrder(order);
+            orderService.rejectOrder(staff, order);
         } catch (InvalidOperationException e) {
             AlertHelper.showError("Cannot Reject Order", e.getMessage());
         }
@@ -296,6 +526,24 @@ public class StaffController {
     // ------------------------------------------------------------------ menu tab
 
     private void setupMenuTab() {
+        boolean canRequest = staff.canRequestMenuChange();
+        requestNoteBox.setVisible(canRequest);
+        requestNoteBox.setManaged(canRequest);
+        if (canRequest) {
+            menuFormSubtitleLabel.setText("Only the Manager can modify the menu directly. Submit a request and the Manager only needs to confirm it.");
+            menuFormSubtitleLabel.setVisible(true);
+            menuFormSubtitleLabel.setManaged(true);
+            addItemButton.setText("Request Add Item");
+            saveItemButton.setText("Request Update");
+            deleteItemButton.setText("Request Delete");
+        } else {
+            menuFormSubtitleLabel.setVisible(false);
+            menuFormSubtitleLabel.setManaged(false);
+            addItemButton.setText("Add Item");
+            saveItemButton.setText("Save Changes");
+            deleteItemButton.setText("Delete");
+        }
+
         menuTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         itemIdColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getItemId()));
         itemNameColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getName()));
@@ -318,14 +566,16 @@ public class StaffController {
         menuCountLabel.setText(menuItems.size() + " item(s) • " + available + " available");
         if (selected != null && menuItems.contains(selected)) {
             menuTable.getSelectionModel().select(selected);
-        } else {
-            menuTable.getSelectionModel().clearSelection();
         }
     }
 
     private void fillForm(MenuItem item) {
         boolean editing = item != null;
-        formTitleLabel.setText(editing ? "Edit " + item.getItemId() : "Add New Item");
+        if (staff.canRequestMenuChange()) {
+            formTitleLabel.setText(editing ? "Request Change: " + item.getItemId() : "Request New Menu Item");
+        } else {
+            formTitleLabel.setText(editing ? "Edit " + item.getItemId() : "Add New Item");
+        }
         addItemButton.setDisable(editing);
         saveItemButton.setDisable(!editing);
         deleteItemButton.setDisable(!editing);
@@ -334,24 +584,45 @@ public class StaffController {
             itemDescriptionArea.clear();
             itemPriceField.clear();
             itemAvailableCheckBox.setSelected(true);
+            itemRequestNoteField.clear();
             return;
         }
         itemNameField.setText(item.getName());
         itemDescriptionArea.setText(item.getDescription());
         itemPriceField.setText(new DecimalFormat("0.##").format(item.getPrice()));
         itemAvailableCheckBox.setSelected(item.isAvailable());
+        itemRequestNoteField.clear();
     }
 
     @FXML
     private void handleAddItem() {
+        if (staff.canRequestMenuChange()) {
+            try {
+                MenuChangeRequest req = menuService.requestAddMenuItem(
+                        staff, restaurant, itemNameField.getText(), itemDescriptionArea.getText(),
+                        itemPriceField.getText(), itemAvailableCheckBox.isSelected(), itemRequestNoteField.getText());
+                fillForm(null);
+                refreshMenuRequests();
+                AlertHelper.showSuccess("Request Sent", "Request " + req.getRequestId()
+                        + " to add \"" + req.getItemName() + "\" has been sent to the Manager for confirmation.");
+            } catch (InvalidInputException e) {
+                AlertHelper.showWarning("Invalid Menu Request", e.getMessage());
+            } catch (InvalidOperationException e) {
+                AlertHelper.showError("Permission Denied", e.getMessage());
+            }
+            return;
+        }
+
         try {
-            MenuItem item = menuService.addMenuItem(restaurant, itemNameField.getText(), itemDescriptionArea.getText(),
+            MenuItem item = menuService.addMenuItem(staff, restaurant, itemNameField.getText(), itemDescriptionArea.getText(),
                     itemPriceField.getText(), itemAvailableCheckBox.isSelected());
             refreshMenu();
             fillForm(null);
             AlertHelper.showSuccess("Item Added", "\"" + item.getName() + "\" has been added to the menu.");
         } catch (InvalidInputException e) {
             AlertHelper.showWarning("Invalid Menu Item", e.getMessage());
+        } catch (InvalidOperationException e) {
+            AlertHelper.showError("Permission Denied", e.getMessage());
         }
     }
 
@@ -359,11 +630,33 @@ public class StaffController {
     private void handleSaveItem() {
         MenuItem selected = menuTable.getSelectionModel().getSelectedItem();
         if (selected == null) {
-            AlertHelper.showWarning("No Item Selected", "Please select a menu item to edit.");
+            AlertHelper.showWarning("No Item Selected", "Please select a menu item first.");
             return;
         }
+        if (staff.canRequestMenuChange()) {
+            try {
+                MenuChangeRequest req = menuService.requestUpdateMenuItem(
+                        staff, restaurant, selected.getItemId(), itemNameField.getText(),
+                        itemDescriptionArea.getText(), itemPriceField.getText(),
+                        itemAvailableCheckBox.isSelected(), itemRequestNoteField.getText());
+                menuTable.getSelectionModel().clearSelection();
+                fillForm(null);
+                refreshMenuRequests();
+                AlertHelper.showSuccess("Request Sent", "Request " + req.getRequestId()
+                        + " to update \"" + selected.getName() + "\" has been sent to the Manager for confirmation.");
+            } catch (InvalidInputException e) {
+                AlertHelper.showWarning("Invalid Menu Request", e.getMessage());
+            } catch (ItemNotFoundException e) {
+                AlertHelper.showError("Item Not Found", e.getMessage());
+                refreshMenu();
+            } catch (InvalidOperationException e) {
+                AlertHelper.showError("Permission Denied", e.getMessage());
+            }
+            return;
+        }
+
         try {
-            menuService.updateMenuItem(restaurant, selected.getItemId(), itemNameField.getText(),
+            menuService.updateMenuItem(staff, restaurant, selected.getItemId(), itemNameField.getText(),
                     itemDescriptionArea.getText(), itemPriceField.getText(), itemAvailableCheckBox.isSelected());
             refreshMenu();
             AlertHelper.showSuccess("Item Updated", "\"" + selected.getName() + "\" has been updated.");
@@ -372,6 +665,8 @@ public class StaffController {
         } catch (ItemNotFoundException e) {
             AlertHelper.showError("Item Not Found", e.getMessage());
             refreshMenu();
+        } catch (InvalidOperationException e) {
+            AlertHelper.showError("Permission Denied", e.getMessage());
         }
     }
 
@@ -379,16 +674,40 @@ public class StaffController {
     private void handleDeleteItem() {
         MenuItem selected = menuTable.getSelectionModel().getSelectedItem();
         if (selected == null) {
-            AlertHelper.showWarning("No Item Selected", "Please select a menu item to delete.");
+            AlertHelper.showWarning("No Item Selected", "Please select a menu item first.");
             return;
         }
+        if (staff.canRequestMenuChange()) {
+            if (!AlertHelper.showConfirmation("Request Delete Item",
+                    "Send a request to the Manager to delete \"" + selected.getName() + "\" from the menu?")) {
+                return;
+            }
+            try {
+                MenuChangeRequest req = menuService.requestDeleteMenuItem(
+                        staff, restaurant, selected.getItemId(), itemRequestNoteField.getText());
+                menuTable.getSelectionModel().clearSelection();
+                fillForm(null);
+                refreshMenuRequests();
+                AlertHelper.showSuccess("Request Sent", "Request " + req.getRequestId()
+                        + " to delete \"" + selected.getName() + "\" has been sent to the Manager for confirmation.");
+            } catch (ItemNotFoundException e) {
+                AlertHelper.showError("Item Not Found", e.getMessage());
+                refreshMenu();
+            } catch (InvalidOperationException e) {
+                AlertHelper.showError("Permission Denied", e.getMessage());
+            }
+            return;
+        }
+
         if (!AlertHelper.showConfirmation("Delete Item", "Delete \"" + selected.getName() + "\" from the menu?")) {
             return;
         }
         try {
-            menuService.removeMenuItem(restaurant, selected.getItemId());
+            menuService.removeMenuItem(staff, restaurant, selected.getItemId());
         } catch (ItemNotFoundException e) {
             AlertHelper.showError("Item Not Found", e.getMessage());
+        } catch (InvalidOperationException e) {
+            AlertHelper.showError("Permission Denied", e.getMessage());
         }
         refreshMenu();
         fillForm(null);
@@ -400,16 +719,146 @@ public class StaffController {
         fillForm(null);
     }
 
+    // ------------------------------------------------------------------ menu requests tab
+
+    private void setupMenuRequestsTab() {
+        boolean isManager = staff.canManageMenu();
+        menuRequestsTab.setText(isManager ? "Menu Requests" : "My Menu Requests");
+        requestsSectionTitleLabel.setText(isManager ? "Menu Change Requests" : "My Menu Change Requests");
+
+        requestFilterComboBox.getItems().setAll(
+                MenuService.REQUEST_FILTER_PENDING,
+                MenuService.REQUEST_FILTER_APPROVED,
+                MenuService.REQUEST_FILTER_REJECTED,
+                MenuService.REQUEST_FILTER_ALL
+        );
+        requestFilterComboBox.setValue(isManager ? MenuService.REQUEST_FILTER_PENDING : MenuService.REQUEST_FILTER_ALL);
+        requestFilterComboBox.valueProperty().addListener((obs, oldVal, newVal) -> refreshMenuRequests());
+
+        requestsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        requestIdColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getRequestId()));
+        requestTypeColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getChangeType().name()));
+        requestTypeColumn.setCellFactory(column -> new StatusBadge.Cell<>());
+        requestByColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(
+                c.getValue().getRequestedByUsername() + " (" + c.getValue().getRequestedByRole() + ")"));
+        requestItemColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getItemName()));
+        requestStatusColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getStatus().name()));
+        requestStatusColumn.setCellFactory(column -> new StatusBadge.Cell<>());
+
+        requestsTable.setItems(menuRequests);
+        requestsTable.getSelectionModel().selectedItemProperty()
+                .addListener((obs, oldReq, newReq) -> showRequestDetails(newReq));
+        showRequestDetails(null);
+    }
+
+    private void refreshMenuRequests() {
+        if (restaurant == null) {
+            return;
+        }
+        MenuChangeRequest selected = requestsTable.getSelectionModel().getSelectedItem();
+        List<MenuChangeRequest> visible = staff.canManageMenu()
+                ? menuService.getMenuChangeRequests(restaurant, requestFilterComboBox.getValue())
+                : menuService.getMenuChangeRequestsByRequester(staff, requestFilterComboBox.getValue());
+        menuRequests.setAll(visible);
+        requestsTable.refresh();
+
+        if (staff.canManageMenu()) {
+            long pending = menuService.countPendingMenuChangeRequests(restaurant);
+            requestCountLabel.setText(visible.size() + " shown • " + pending + " pending confirmation");
+            menuRequestsTab.setText(pending > 0 ? "Menu Requests (" + pending + ")" : "Menu Requests");
+        } else {
+            long myPending = visible.stream().filter(MenuChangeRequest::isPending).count();
+            requestCountLabel.setText(visible.size() + " request(s) • " + myPending + " pending");
+        }
+
+        if (selected != null && menuRequests.contains(selected)) {
+            requestsTable.getSelectionModel().select(selected);
+        }
+        showRequestDetails(requestsTable.getSelectionModel().getSelectedItem());
+    }
+
+    private void showRequestDetails(MenuChangeRequest request) {
+        boolean hasRequest = request != null;
+        noRequestSelectedLabel.setVisible(!hasRequest);
+        noRequestSelectedLabel.setManaged(!hasRequest);
+        requestDetailsBox.setVisible(hasRequest);
+        requestDetailsBox.setManaged(hasRequest);
+        if (!hasRequest) {
+            return;
+        }
+
+        detailRequestIdLabel.setText(request.getRequestId());
+        StatusBadge.apply(detailRequestTypeLabel, request.getChangeType());
+        StatusBadge.apply(detailRequestStatusLabel, request.getStatus());
+        detailRequestByLabel.setText(request.getRequestedByUsername() + " (" + request.getRequestedByRole() + ")");
+        detailRequestTimeLabel.setText(FormatUtil.formatShortDateTime(request.getCreatedAt()));
+        detailRequestTargetLabel.setText(request.getTargetItemId() == null ? "New menu item" : request.getTargetItemId());
+        detailRequestNameLabel.setText(request.getItemName());
+        detailRequestDescLabel.setText(request.getItemDescription().isEmpty() ? "—" : request.getItemDescription());
+        detailRequestPriceLabel.setText(FormatUtil.formatCurrency(request.getItemPrice()));
+        detailRequestAvailLabel.setText(request.isItemAvailable() ? "Available" : "Sold out");
+        detailRequestNoteLabel.setText(request.getNote().isEmpty() ? "—" : request.getNote());
+        detailRequestReviewedLabel.setText(request.getReviewedByUsername() == null
+                ? "Not reviewed yet"
+                : request.getReviewedByUsername() + " • " + FormatUtil.formatShortDateTime(request.getReviewedAt()));
+
+        boolean canReview = staff.canManageMenu() && request.isPending();
+        setButtonShown(approveRequestButton, canReview);
+        setButtonShown(rejectRequestButton, canReview);
+    }
+
+    @FXML
+    private void handleApproveRequest() {
+        MenuChangeRequest selected = requestsTable.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            AlertHelper.showWarning("No Request Selected", "Please select a menu change request first.");
+            return;
+        }
+        try {
+            menuService.approveMenuChangeRequest(staff, selected);
+            refreshMenu();
+            refreshMenuRequests();
+            AlertHelper.showSuccess("Change Applied", "Confirmed " + selected.getRequestId()
+                    + " (" + selected.getChangeType() + " \"" + selected.getItemName() + "\") and updated the menu.");
+        } catch (InvalidOperationException | InvalidInputException | ItemNotFoundException e) {
+            AlertHelper.showError("Cannot Apply Request", e.getMessage());
+            refreshMenuRequests();
+        }
+    }
+
+    @FXML
+    private void handleRejectRequest() {
+        MenuChangeRequest selected = requestsTable.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            AlertHelper.showWarning("No Request Selected", "Please select a menu change request first.");
+            return;
+        }
+        if (!AlertHelper.showConfirmation("Reject Request",
+                "Reject menu change request " + selected.getRequestId() + " (" + selected.getItemName() + ")?")) {
+            return;
+        }
+        try {
+            menuService.rejectMenuChangeRequest(staff, selected);
+            refreshMenuRequests();
+        } catch (InvalidOperationException e) {
+            AlertHelper.showError("Cannot Reject Request", e.getMessage());
+        }
+    }
+
     // ------------------------------------------------------------------ navigation
 
     @FXML
-    private void handleRefresh() {
-        if (restaurant == null) {
-            loadRestaurant();
+    private void handleOpenStaffManagement() {
+        if (!staff.canManageStaff() || restaurant == null) {
             return;
         }
-        refreshOrders();
-        refreshMenu();
+        AppSession.getInstance().setCurrentRestaurant(restaurant);
+        SceneManager.switchScene(SceneManager.STAFF_MANAGEMENT_VIEW, MainApp.APP_TITLE + " - Staff & Chef Accounts");
+    }
+
+    @FXML
+    private void handleRefresh() {
+        loadRestaurant();
     }
 
     @FXML

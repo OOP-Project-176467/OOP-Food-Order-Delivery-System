@@ -17,6 +17,7 @@ import javafx.scene.control.PasswordField;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.VBox;
 
 /**
  * Controller for AuthView.fxml handling sign-in and registration UI interactions.
@@ -61,6 +62,9 @@ public class AuthController {
     private TextField registerPhoneField;
 
     @FXML
+    private VBox roleSpecificBox;
+
+    @FXML
     private Label roleSpecificLabel;
 
     @FXML
@@ -86,7 +90,7 @@ public class AuthController {
         registerRoleComboBox.getItems().setAll(
                 AuthService.ROLE_CUSTOMER,
                 AuthService.ROLE_DRIVER,
-                AuthService.ROLE_RESTAURANT_STAFF
+                AuthService.ROLE_MANAGER
         );
         registerRoleComboBox.setValue(AuthService.ROLE_CUSTOMER);
         updateRoleSpecificField(AuthService.ROLE_CUSTOMER);
@@ -138,7 +142,7 @@ public class AuthController {
         }
         return switch (user.getUserType()) {
             case User.TYPE_CUSTOMER -> SceneManager.CUSTOMER_MAIN_VIEW;
-            case User.TYPE_STAFF -> SceneManager.STAFF_VIEW;
+            case User.TYPE_MANAGER, User.TYPE_STAFF, User.TYPE_CHEF -> SceneManager.STAFF_VIEW;
             case User.TYPE_DRIVER -> SceneManager.DRIVER_VIEW;
             case User.TYPE_ADMIN -> SceneManager.ADMIN_VIEW;
             default -> throw new IllegalArgumentException("Unsupported user type: " + user.getClass().getSimpleName());
@@ -191,11 +195,18 @@ public class AuthController {
     }
 
     private void updateRoleSpecificField(String role) {
+        boolean required = AuthService.requiresRoleSpecificValue(role);
+        if (roleSpecificBox != null) {
+            roleSpecificBox.setVisible(required);
+            roleSpecificBox.setManaged(required);
+        }
+        if (!required) {
+            roleSpecificField.clear();
+            return;
+        }
         roleSpecificLabel.setText(AuthService.getRoleSpecificLabelText(role));
         if (AuthService.ROLE_DRIVER.equals(role)) {
             roleSpecificField.setPromptText("e.g., 29A-12345");
-        } else if (AuthService.ROLE_RESTAURANT_STAFF.equals(role)) {
-            roleSpecificField.setPromptText("e.g., Manager or Chef");
         } else {
             roleSpecificField.setPromptText("Enter your default delivery address");
         }

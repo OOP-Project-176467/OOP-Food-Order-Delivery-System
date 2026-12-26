@@ -39,7 +39,7 @@ import java.util.stream.Collectors;
  */
 public class OrderTrackingController {
     static final OrderStatus[] PROGRESS_STEPS = {
-            OrderStatus.PENDING, OrderStatus.PREPARING, OrderStatus.READY,
+            OrderStatus.PENDING, OrderStatus.PREPARING, OrderStatus.WAITING_FOR_DRIVER,
             OrderStatus.DELIVERING, OrderStatus.DELIVERED
     };
 
@@ -230,10 +230,13 @@ public class OrderTrackingController {
         }
     }
 
-    /** Position of a status on the progress tracker; CONFIRMED (paid) still counts as "Placed". */
+    /** Position of a status on the progress tracker; CONFIRMED counts as "Placed" and COOKED as "Preparing". */
     static int progressIndex(OrderStatus status) {
         if (status == OrderStatus.CONFIRMED) {
             return 0;
+        }
+        if (status == OrderStatus.COOKED) {
+            return 1;
         }
         for (int i = 0; i < PROGRESS_STEPS.length; i++) {
             if (PROGRESS_STEPS[i] == status) {

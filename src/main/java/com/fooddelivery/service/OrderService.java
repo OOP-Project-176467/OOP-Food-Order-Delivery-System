@@ -19,6 +19,7 @@ import com.fooddelivery.model.restaurant.MenuItem;
 import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.Customer;
 import com.fooddelivery.model.user.Driver;
+import com.fooddelivery.model.user.RestaurantStaff;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -29,10 +30,12 @@ import java.util.stream.Collectors;
 
 public class OrderService {
     public static final int MAX_REVIEW_COMMENT_LENGTH = 500;
+    public static final int MAX_ACTIVE_DELIVERIES = 5;
     public static final String FILTER_ACTIVE = "In progress";
     public static final String FILTER_ALL = "All orders";
     public static final String FILTER_NEW = "New";
     public static final String FILTER_PREPARING = "Preparing";
+    public static final String FILTER_COOKED = "Cooked (Notify Driver)";
     public static final String FILTER_DONE = "Completed / cancelled";
 
     private final DataStore dataStore;
@@ -362,12 +365,46 @@ public class OrderService {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * Returns orders visible to a specific restaurant staff member.
+     * Chefs only receive cooking requests already recorded by Staff (excluding unrecorded PENDING/CONFIRMED orders).
+     */
+    public List<Order> getRestaurantOrdersForStaff(RestaurantStaff actor, Restaurant restaurant, String filter) {
+        if (actor == null || restaurant == null) {
+            return List.of();
+        }
+        boolean kitchenOnly = actor.canMarkCookingDone() && !actor.canAcceptOrRejectOrder();
+        return this.dataStore.findOrdersByRestaurant(restaurant).stream()
+                .filter(order -> !kitchenOnly || order.getStatus().isKitchenVisible())
+                .filter(order -> matchesFilter(order, filter))
+                .sorted(Comparator.comparing(Order::getOrderDate).reversed())
+                .collect(Collectors.toList());
+    }
+
     public long countNewOrders(Restaurant restaurant) {
         if (restaurant == null) {
             return 0;
         }
         return this.dataStore.findOrdersByRestaurant(restaurant).stream()
                 .filter(OrderService::isNewOrder)
+                .count();
+    }
+
+    public long countPreparingOrders(Restaurant restaurant) {
+        if (restaurant == null) {
+            return 0;
+        }
+        return this.dataStore.findOrdersByRestaurant(restaurant).stream()
+                .filter(order -> order.getStatus() == OrderStatus.PREPARING)
+                .count();
+    }
+
+    public long countCookedOrders(Restaurant restaurant) {
+        if (restaurant == null) {
+            return 0;
+        }
+        return this.dataStore.findOrdersByRestaurant(restaurant).stream()
+                .filter(order -> order.getStatus() == OrderStatus.COOKED)
                 .count();
     }
 
@@ -396,6 +433,7 @@ public class OrderService {
         return switch (filter) {
             case FILTER_NEW -> isNewOrder(order);
             case FILTER_PREPARING -> order.getStatus() == OrderStatus.PREPARING;
+            case FILTER_COOKED -> order.getStatus() == OrderStatus.COOKED;
             case FILTER_DONE -> !order.isActive();
             case FILTER_ACTIVE -> order.isActive();
             default -> order.isActive();
@@ -404,7 +442,43 @@ public class OrderService {
 
     // ---------------------------------------------------------------- Restaurant staff workflow
 
-    /** Restaurant accepts a new order and starts cooking (PENDING/CONFIRMED -> PREPARING). */
+    /** Role-checked accept: only Staff of the order's restaurant can record new orders and send them to Chef. */
+    public void acceptOrder(RestaurantStaff actor, Order order) throws InvalidOperationException {
+        requireOrderActor(actor, order);
+        if (!actor.canAcceptOrRejectOrder()) {
+            throw new InvalidOperationException(actor.getRole() + " is not permitted to record incoming orders");
+        }
+        acceptOrder(order);
+    }
+
+    /** Role-checked cooking completion: only Chef of the order's restaurant marks a preparing order as cooked. */
+    public void markOrderCooked(RestaurantStaff actor, Order order) throws InvalidOperationException {
+        requireOrderActor(actor, order);
+        if (!actor.canMarkCookingDone()) {
+            throw new InvalidOperationException(actor.getRole() + " is not permitted to mark cooking as completed");
+        }
+        markOrderCooked(order);
+    }
+
+    /** Role-checked confirm: only Staff of the order's restaurant moves a cooked order to WAITING_FOR_DRIVER. */
+    public void markOrderReady(RestaurantStaff actor, Order order) throws InvalidOperationException {
+        requireOrderActor(actor, order);
+        if (!actor.canConfirmCookedOrder()) {
+            throw new InvalidOperationException(actor.getRole() + " is not permitted to confirm cooked orders for driver pickup");
+        }
+        markOrderReady(order);
+    }
+
+    /** Role-checked reject: only Staff of the order's restaurant can reject new orders. */
+    public void rejectOrder(RestaurantStaff actor, Order order) throws InvalidOperationException {
+        requireOrderActor(actor, order);
+        if (!actor.canAcceptOrRejectOrder()) {
+            throw new InvalidOperationException(actor.getRole() + " is not permitted to reject orders");
+        }
+        rejectOrder(order);
+    }
+
+    /** Staff records a new order and sends cooking request to kitchen (PENDING/CONFIRMED -> PREPARING). */
     public void acceptOrder(Order order) throws InvalidOperationException {
         requireOrder(order);
         if (!order.getStatus().isNew()) {
@@ -415,14 +489,25 @@ public class OrderService {
         this.dataStore.updateOrder(order);
     }
 
-    /** Food is cooked and waits for a driver (PREPARING -> READY). */
-    public void markOrderReady(Order order) throws InvalidOperationException {
+    /** Chef completes cooking and requests a Staff member to confirm and report ready (PREPARING -> COOKED). */
+    public void markOrderCooked(Order order) throws InvalidOperationException {
         requireOrder(order);
         if (order.getStatus() != OrderStatus.PREPARING) {
-            throw new InvalidOperationException("Only orders being prepared can be marked as ready (current status: "
+            throw new InvalidOperationException("Only orders being prepared can be marked as cooked (current status: "
                     + order.getStatus() + ")");
         }
-        order.updateStatus(OrderStatus.READY);
+        order.updateStatus(OrderStatus.COOKED);
+        this.dataStore.updateOrder(order);
+    }
+
+    /** Staff confirms cooked order and marks it waiting for driver pickup (COOKED -> WAITING_FOR_DRIVER). */
+    public void markOrderReady(Order order) throws InvalidOperationException {
+        requireOrder(order);
+        if (order.getStatus() != OrderStatus.COOKED) {
+            throw new InvalidOperationException("Only cooked orders awaiting staff confirmation can be sent to drivers (current status: "
+                    + order.getStatus() + ")");
+        }
+        order.updateStatus(OrderStatus.WAITING_FOR_DRIVER);
         this.dataStore.updateOrder(order);
     }
 
@@ -441,33 +526,45 @@ public class OrderService {
 
     public void setDriverAvailability(Driver driver, boolean available) throws InvalidOperationException {
         requireDriver(driver);
-        if (available && getCurrentDelivery(driver) != null) {
-            throw new InvalidOperationException("Finish your current delivery before taking new orders");
+        if (available && getCurrentDeliveries(driver).size() >= MAX_ACTIVE_DELIVERIES) {
+            throw new InvalidOperationException("You have reached the maximum of " + MAX_ACTIVE_DELIVERIES
+                    + " active deliveries. Complete one before taking new orders");
         }
         driver.setAvailable(available);
         this.dataStore.updateUser(driver);
     }
 
-    public Order getCurrentDelivery(Driver driver) {
+    public List<Order> getCurrentDeliveries(Driver driver) {
         requireDriver(driver);
         return this.dataStore.findOrdersByDriver(driver).stream()
                 .filter(order -> order.getStatus() == OrderStatus.DELIVERING)
-                .findFirst()
-                .orElse(null);
+                .sorted(Comparator.comparing(Order::getOrderDate))
+                .collect(Collectors.toList());
     }
 
-    /** Driver picks up a ready order (READY -> DELIVERING). The driver is busy until the delivery is completed. */
+    public Order getCurrentDelivery(Driver driver) {
+        List<Order> active = getCurrentDeliveries(driver);
+        return active.isEmpty() ? null : active.get(0);
+    }
+
+    /**
+     * Driver picks up an order waiting for driver (WAITING_FOR_DRIVER -> DELIVERING).
+     * A driver can carry up to {@link #MAX_ACTIVE_DELIVERIES} active orders concurrently;
+     * availability turns off automatically once the limit is reached.
+     */
     public void deliverOrder(Driver driver, Order order) throws InvalidOperationException {
         requireDriver(driver);
         requireOrder(order);
         if (!driver.isAvailable()) {
             throw new InvalidOperationException("Turn on \"Available\" before accepting an order");
         }
-        if (getCurrentDelivery(driver) != null) {
-            throw new InvalidOperationException("You are already delivering another order");
+        int activeCount = getCurrentDeliveries(driver).size();
+        if (activeCount >= MAX_ACTIVE_DELIVERIES) {
+            throw new InvalidOperationException("You can deliver at most " + MAX_ACTIVE_DELIVERIES
+                    + " orders at the same time");
         }
-        if (order.getStatus() != OrderStatus.READY) {
-            throw new InvalidOperationException("Order " + order.getOrderId() + " is not ready for pickup (current status: "
+        if (order.getStatus() != OrderStatus.WAITING_FOR_DRIVER) {
+            throw new InvalidOperationException("Order " + order.getOrderId() + " is not waiting for a driver (current status: "
                     + order.getStatus() + ")");
         }
         if (order.getDriver() != null) {
@@ -475,7 +572,9 @@ public class OrderService {
         }
         order.setDriver(driver);
         order.updateStatus(OrderStatus.DELIVERING);
-        driver.setAvailable(false);
+        if (activeCount + 1 >= MAX_ACTIVE_DELIVERIES) {
+            driver.setAvailable(false);
+        }
         this.dataStore.updateOrder(order);
         this.dataStore.updateUser(driver);
     }
@@ -491,10 +590,23 @@ public class OrderService {
             throw new InvalidOperationException("Order " + order.getOrderId() + " is not being delivered (current status: "
                     + order.getStatus() + ")");
         }
+        boolean wasAtCapacity = getCurrentDeliveries(driver).size() >= MAX_ACTIVE_DELIVERIES;
         order.updateStatus(OrderStatus.DELIVERED);
-        driver.setAvailable(true);
+        if (wasAtCapacity) {
+            driver.setAvailable(true);
+        }
         this.dataStore.updateOrder(order);
         this.dataStore.updateUser(driver);
+    }
+
+    private void requireOrderActor(RestaurantStaff actor, Order order) throws InvalidOperationException {
+        requireOrder(order);
+        if (actor == null) {
+            throw new IllegalArgumentException("Staff member must not be null");
+        }
+        if (order.getRestaurant() == null || !actor.belongsToRestaurant(order.getRestaurant())) {
+            throw new InvalidOperationException("You can only process orders for your own restaurant");
+        }
     }
 
     private void requireDriver(Driver driver) {

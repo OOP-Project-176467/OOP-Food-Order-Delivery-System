@@ -9,11 +9,13 @@ import com.fooddelivery.model.order.Order;
 import com.fooddelivery.model.order.OrderStatus;
 import com.fooddelivery.model.payment.Voucher;
 import com.fooddelivery.model.restaurant.Menu;
+import com.fooddelivery.model.restaurant.MenuChangeRequest;
 import com.fooddelivery.model.restaurant.MenuItem;
 import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.Admin;
 import com.fooddelivery.model.user.Customer;
 import com.fooddelivery.model.user.Driver;
+import com.fooddelivery.model.user.Manager;
 import com.fooddelivery.model.user.RestaurantStaff;
 import com.fooddelivery.model.user.User;
 import com.fooddelivery.util.PasswordUtil;
@@ -22,6 +24,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -38,6 +41,7 @@ public class DataStore {
     private final List<Restaurant> restaurants = new ArrayList<>();
     private final List<Order> orders = new ArrayList<>();
     private final List<Voucher> vouchers = new ArrayList<>();
+    private final List<MenuChangeRequest> menuChangeRequests = new ArrayList<>();
 
     DataStore() {
         this(DatabaseManager.inMemory());
@@ -71,12 +75,14 @@ public class DataStore {
     public List<Restaurant> getRestaurants() { return Collections.unmodifiableList(this.restaurants); }
     public List<Order> getOrders() { return Collections.unmodifiableList(this.orders); }
     public List<Voucher> getVouchers() { return Collections.unmodifiableList(this.vouchers); }
+    public List<MenuChangeRequest> getMenuChangeRequests() { return Collections.unmodifiableList(this.menuChangeRequests); }
 
     public synchronized void reloadFromDatabase() {
         List<User> loadedUsers = this.repository.loadUsers();
         List<Restaurant> loadedRestaurants = this.repository.loadRestaurants();
         List<Voucher> loadedVouchers = this.repository.loadVouchers();
         List<Order> loadedOrders = this.repository.loadOrders(loadedUsers, loadedRestaurants, loadedVouchers);
+        List<MenuChangeRequest> loadedRequests = this.repository.loadMenuChangeRequests();
 
         this.users.clear();
         this.users.addAll(loadedUsers);
@@ -86,6 +92,8 @@ public class DataStore {
         this.vouchers.addAll(loadedVouchers);
         this.orders.clear();
         this.orders.addAll(loadedOrders);
+        this.menuChangeRequests.clear();
+        this.menuChangeRequests.addAll(loadedRequests);
     }
 
     public Optional<User> findUserByUsername(String username) {
@@ -95,6 +103,16 @@ public class DataStore {
         String key = username.trim();
         return this.users.stream()
                 .filter(user -> user.getUserName().equalsIgnoreCase(key))
+                .findFirst();
+    }
+
+    public Optional<User> findUserById(String userId) {
+        if (userId == null || userId.isBlank()) {
+            return Optional.empty();
+        }
+        String key = userId.trim();
+        return this.users.stream()
+                .filter(user -> user.getUserId().equals(key))
                 .findFirst();
     }
 
@@ -215,6 +233,41 @@ public class DataStore {
         this.vouchers.removeIf(v -> v.getCode().equalsIgnoreCase(code.trim()));
     }
 
+    public void saveMenuChangeRequest(MenuChangeRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Menu change request must not be null");
+        }
+        this.repository.insertMenuChangeRequest(request);
+        if (!this.menuChangeRequests.contains(request)) {
+            this.menuChangeRequests.add(request);
+        }
+    }
+
+    public void updateMenuChangeRequest(MenuChangeRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Menu change request must not be null");
+        }
+        this.repository.updateMenuChangeRequest(request);
+    }
+
+    public List<MenuChangeRequest> findMenuChangeRequestsByRestaurant(String restaurantId) {
+        if (restaurantId == null || restaurantId.isBlank()) {
+            return List.of();
+        }
+        return this.menuChangeRequests.stream()
+                .filter(request -> restaurantId.equals(request.getRestaurantId()))
+                .collect(Collectors.toList());
+    }
+
+    public Optional<MenuChangeRequest> findMenuChangeRequestById(String requestId) {
+        if (requestId == null || requestId.isBlank()) {
+            return Optional.empty();
+        }
+        return this.menuChangeRequests.stream()
+                .filter(request -> requestId.equals(request.getRequestId()))
+                .findFirst();
+    }
+
     public void saveOrder(Order order) {
         if (order == null) {
             throw new IllegalArgumentException("Order must not be null");
@@ -236,6 +289,15 @@ public class DataStore {
         return this.restaurants.stream()
                 .filter(restaurant -> restaurant.getRestaurantId().equals(restaurantId))
                 .findFirst();
+    }
+
+    public List<Restaurant> findRestaurantsByManager(Manager manager) {
+        if (manager == null) {
+            return List.of();
+        }
+        return this.restaurants.stream()
+                .filter(restaurant -> restaurant.isManagedBy(manager))
+                .collect(Collectors.toList());
     }
 
     public Optional<Voucher> findVoucherByCode(String code) {
@@ -295,7 +357,7 @@ public class DataStore {
 
     public List<Order> findOrdersWaitingForDriver() {
         return this.orders.stream()
-                .filter(order -> order.getStatus() == OrderStatus.READY && order.getDriver() == null)
+                .filter(order -> order.getStatus() == OrderStatus.WAITING_FOR_DRIVER && order.getDriver() == null)
                 .collect(Collectors.toList());
     }
 
@@ -324,6 +386,11 @@ public class DataStore {
         }
         this.repository.deleteUser(user);
         this.users.remove(user);
+        if (user instanceof Manager) {
+            this.restaurants.stream()
+                    .filter(restaurant -> restaurant.isManagedBy(user))
+                    .forEach(restaurant -> restaurant.setManagerId(null));
+        }
         this.orders.removeIf(order -> Objects.equals(order.getCustomer(), user));
         this.orders.stream()
                 .filter(order -> Objects.equals(order.getDriver(), user))
@@ -347,6 +414,7 @@ public class DataStore {
         }
         this.repository.deleteRestaurant(restaurant.getRestaurantId());
         this.orders.removeIf(order -> Objects.equals(order.getRestaurant(), restaurant));
+        this.menuChangeRequests.removeIf(request -> restaurant.getRestaurantId().equals(request.getRestaurantId()));
         if (this.restaurants.remove(restaurant)) {
             this.users.stream()
                     .filter(user -> user instanceof RestaurantStaff)
@@ -354,6 +422,45 @@ public class DataStore {
                     .filter(staff -> restaurant.getRestaurantId().equals(staff.getRestaurantId()))
                     .forEach(staff -> staff.setRestaurantId(null));
         }
+    }
+
+    public List<RestaurantStaff> findStaffByRestaurant(String restaurantId) {
+        if (restaurantId == null || restaurantId.isBlank()) {
+            return List.of();
+        }
+        return this.users.stream()
+                .filter(user -> user instanceof RestaurantStaff)
+                .map(user -> (RestaurantStaff) user)
+                .filter(staff -> restaurantId.equals(staff.getRestaurantId()))
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Computes the next collision-free numeric ID from the shared User ID sequence
+     * so Staff and Chef accounts share the same User ID space (USER_&lt;id&gt; &amp; staff_&lt;id&gt;/chef_&lt;id&gt;).
+     */
+    public int nextUserNumericId(String usernamePrefix) {
+        int maxUserId = this.users.stream()
+                .mapToInt(user -> numericSuffix(user.getUserId()))
+                .max()
+                .orElse(0);
+        int candidate = Math.max(User.getUserCount(), maxUserId) + 1;
+        String normalizedPrefix = (usernamePrefix == null || usernamePrefix.isBlank())
+                ? null
+                : usernamePrefix.trim().toLowerCase(Locale.ROOT);
+        while (findUserById("USER_" + candidate).isPresent()
+                || (normalizedPrefix != null && findUserByUsername(normalizedPrefix + "_" + candidate).isPresent())) {
+            candidate++;
+        }
+        return candidate;
+    }
+
+    public String nextUsernameWithPrefix(String prefix) {
+        if (prefix == null || prefix.isBlank()) {
+            throw new IllegalArgumentException("Username prefix must not be blank");
+        }
+        String normalizedPrefix = prefix.trim().toLowerCase(Locale.ROOT);
+        return normalizedPrefix + "_" + nextUserNumericId(normalizedPrefix);
     }
 
     public String nextRestaurantId() {
@@ -387,24 +494,25 @@ public class DataStore {
 
     private void seedMockData() {
         String hash = PasswordUtil.hash(DEFAULT_PASSWORD);
+        Manager manager = new Manager("manager", hash, "manager@fooddelivery.com", "0901000002");
         List<User> seedUsers = List.of(
                 new Customer("customer", hash, "customer@fooddelivery.com", "0901000001", "1 Dai Co Viet, Ha Noi"),
-                new RestaurantStaff("staff", hash, "staff@fooddelivery.com", "0901000002", "Manager", "RES_1"),
+                manager,
                 new Driver("driver", hash, "driver@fooddelivery.com", "0901000003", "29A-12345"),
-                new Admin("admin", hash, "admin@fooddelivery.com", "0901000004", 1)
+                new Admin("admin", hash, "admin@fooddelivery.com", "0901000004")
         );
         for (User user : seedUsers) {
             this.repository.insertUser(user);
         }
 
-        Restaurant pho = new Restaurant("RES_1", "Pho Ha Noi", "12 Ta Quang Buu, Ha Noi");
+        Restaurant pho = new Restaurant("RES_1", "Pho Ha Noi", "12 Ta Quang Buu, Ha Noi", manager.getUserId());
         pho.setRating(4.5f);
         Menu phoMenu = pho.getMenu();
         phoMenu.addItem(new MenuItem("ITEM_1", "Pho bo", "Beef noodle soup", 45000));
         phoMenu.addItem(new MenuItem("ITEM_2", "Pho ga", "Chicken noodle soup", 40000));
         phoMenu.addItem(new MenuItem("ITEM_3", "Quay", "Fried dough sticks", 5000));
 
-        Restaurant bun = new Restaurant("RES_2", "Bun Cha Huong Lien", "24 Le Van Huu, Ha Noi");
+        Restaurant bun = new Restaurant("RES_2", "Bun Cha Huong Lien", "24 Le Van Huu, Ha Noi", manager.getUserId());
         bun.setRating(4.7f);
         Menu bunMenu = bun.getMenu();
         bunMenu.addItem(new MenuItem("ITEM_4", "Bun cha", "Grilled pork with noodles", 50000));

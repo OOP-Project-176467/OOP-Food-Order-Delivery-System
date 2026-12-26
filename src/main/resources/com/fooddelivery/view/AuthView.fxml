@@ -38,7 +38,7 @@
         <VBox spacing="10.0">
             <Label text="Browse curated menus &amp; apply vouchers" styleClass="brand-feature" maxWidth="Infinity" wrapText="true"/>
             <Label text="Real-time order tracking from kitchen to door" styleClass="brand-feature" maxWidth="Infinity" wrapText="true"/>
-            <Label text="Dedicated portals for Customers, Drivers &amp; Staff" styleClass="brand-feature" maxWidth="Infinity" wrapText="true"/>
+            <Label text="Dedicated portals for Customers, Drivers &amp; Restaurant Teams" styleClass="brand-feature" maxWidth="Infinity" wrapText="true"/>
         </VBox>
     </VBox>
 
@@ -133,7 +133,7 @@
                                             </VBox>
                                         </HBox>
 
-                                        <VBox spacing="6.0">
+                                        <VBox fx:id="roleSpecificBox" spacing="6.0">
                                             <Label fx:id="roleSpecificLabel"
                                                    text="Delivery Address"
                                                    styleClass="field-label"/>

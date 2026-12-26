@@ -47,7 +47,7 @@
                 <VBox styleClass="card" spacing="10.0" VBox.vgrow="ALWAYS">
                     <HBox alignment="CENTER_LEFT" spacing="10.0">
                         <VBox spacing="2.0" HBox.hgrow="ALWAYS" minWidth="0.0">
-                            <Label text="Orders Ready for Pickup" styleClass="section-title"/>
+                            <Label text="Orders Waiting for Driver" styleClass="section-title"/>
                             <Label fx:id="waitingCountLabel" text="0 orders waiting" styleClass="subtitle-label"/>
                         </VBox>
                         <Button fx:id="acceptButton" text="Accept &amp; Deliver" styleClass="btn-primary"
@@ -62,7 +62,7 @@
                             <TableColumn fx:id="waitingTotalColumn" text="Total" prefWidth="105.0" minWidth="85.0"/>
                         </columns>
                         <placeholder>
-                            <Label text="No orders are ready for pickup right now." styleClass="placeholder-label"/>
+                            <Label text="No orders are waiting for a driver right now." styleClass="placeholder-label"/>
                         </placeholder>
                     </TableView>
                 </VBox>
@@ -74,7 +74,7 @@
                             <TableColumn fx:id="historyIdColumn" text="Order" prefWidth="76.0" minWidth="65.0"/>
                             <TableColumn fx:id="historyRestaurantColumn" text="Restaurant" prefWidth="145.0" minWidth="90.0"/>
                             <TableColumn fx:id="historyCustomerColumn" text="Customer" prefWidth="105.0" minWidth="80.0"/>
-                            <TableColumn fx:id="historyStatusColumn" text="Status" prefWidth="105.0" minWidth="85.0"/>
+                            <TableColumn fx:id="historyStatusColumn" text="Status" prefWidth="130.0" minWidth="105.0"/>
                         </columns>
                         <placeholder>
                             <Label text="You have not delivered any orders yet." styleClass="placeholder-label"/>
@@ -83,13 +83,20 @@
                 </VBox>
             </VBox>
 
-            <!-- Right: current delivery -->
+            <!-- Right: active deliveries (up to 5 concurrent orders) -->
             <ScrollPane fitToWidth="true" styleClass="auth-scroll-pane" minWidth="260.0" minHeight="180.0">
                 <content>
                     <VBox styleClass="card" spacing="12.0">
-                        <Label text="Current Delivery" styleClass="section-title"/>
+                        <HBox alignment="CENTER_LEFT" spacing="8.0">
+                            <Label text="Active Deliveries" styleClass="section-title"/>
+                            <Region HBox.hgrow="ALWAYS"/>
+                            <Label fx:id="activeDeliveryCountLabel" text="0 / 5 active" styleClass="subtitle-label"/>
+                        </HBox>
                         <Label fx:id="noDeliveryLabel" wrapText="true" styleClass="placeholder-label"
-                               text="You are not delivering any order. Go online and accept an order from the list."/>
+                               text="You are not delivering any orders. Go online and accept up to 5 orders."/>
+
+                        <ListView fx:id="activeDeliveriesList" styleClass="app-list-view" prefHeight="125.0"
+                                  visible="false" managed="false"/>
 
                         <VBox fx:id="deliveryBox" spacing="12.0" visible="false" managed="false">
                             <HBox alignment="CENTER_LEFT" spacing="10.0">

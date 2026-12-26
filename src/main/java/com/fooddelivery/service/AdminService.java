@@ -1,8 +1,6 @@
 package com.fooddelivery.service;
 
-import com.fooddelivery.exception.InvalidInputException;
 import com.fooddelivery.exception.InvalidOperationException;
-import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.Admin;
 import com.fooddelivery.model.user.User;
 
@@ -12,12 +10,14 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
- * System administration: managing user accounts and restaurants.
+ * System administration: managing user accounts (search, filter, lock/unlock, delete).
  */
 public class AdminService {
     public static final String ROLE_ALL = "All roles";
     public static final String ROLE_CUSTOMER = "Customers";
-    public static final String ROLE_STAFF = "Restaurant staff";
+    public static final String ROLE_MANAGER = "Managers";
+    public static final String ROLE_STAFF = "Staff";
+    public static final String ROLE_CHEF = "Chefs";
     public static final String ROLE_DRIVER = "Drivers";
     public static final String ROLE_ADMIN = "Admins";
 
@@ -49,45 +49,8 @@ public class AdminService {
         this.dataStore.removeUser(target);
     }
 
-    public Restaurant addRestaurant(String name, String address) throws InvalidInputException {
-        if (name == null || name.isBlank()) {
-            throw new InvalidInputException("Restaurant name must not be empty");
-        }
-        if (address == null || address.isBlank()) {
-            throw new InvalidInputException("Restaurant address must not be empty");
-        }
-        String trimmedName = name.trim();
-        boolean duplicate = this.dataStore.getRestaurants().stream()
-                .anyMatch(restaurant -> restaurant.getName().equalsIgnoreCase(trimmedName));
-        if (duplicate) {
-            throw new InvalidInputException("A restaurant named \"" + trimmedName + "\" already exists");
-        }
-        Restaurant restaurant = new Restaurant(this.dataStore.nextRestaurantId(), trimmedName, address.trim());
-        this.dataStore.addRestaurant(restaurant);
-        return restaurant;
-    }
-
-    public void deleteRestaurant(Restaurant restaurant) throws InvalidOperationException {
-        if (restaurant == null) {
-            throw new IllegalArgumentException("Restaurant must not be null");
-        }
-        if (this.dataStore.hasActiveOrders(restaurant)) {
-            throw new InvalidOperationException("Restaurant \"" + restaurant.getName()
-                    + "\" still has orders in progress and cannot be deleted");
-        }
-        this.dataStore.removeRestaurant(restaurant);
-    }
-
     public List<User> getAllUsers() {
         return this.dataStore.getUsers();
-    }
-
-    public List<Restaurant> getAllRestaurants() {
-        return this.dataStore.getRestaurants();
-    }
-
-    public int countOrdersForRestaurant(Restaurant restaurant) {
-        return this.dataStore.findOrdersByRestaurant(restaurant).size();
     }
 
     public List<User> filterUsers(String roleFilter, String keyword) {
@@ -113,7 +76,9 @@ public class AdminService {
         }
         return switch (roleFilter) {
             case ROLE_CUSTOMER -> User.TYPE_CUSTOMER.equals(user.getUserType());
+            case ROLE_MANAGER -> User.TYPE_MANAGER.equals(user.getUserType());
             case ROLE_STAFF -> User.TYPE_STAFF.equals(user.getUserType());
+            case ROLE_CHEF -> User.TYPE_CHEF.equals(user.getUserType());
             case ROLE_DRIVER -> User.TYPE_DRIVER.equals(user.getUserType());
             case ROLE_ADMIN -> User.TYPE_ADMIN.equals(user.getUserType());
             default -> true;
