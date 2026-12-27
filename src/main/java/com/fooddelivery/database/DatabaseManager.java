@@ -84,7 +84,19 @@ public class DatabaseManager implements AutoCloseable {
         return this.jdbcUrl;
     }
 
+    public boolean isInMemory() {
+        return this.inMemory;
+    }
+
     public synchronized void initializeSchema() {
+        if (!this.inMemory) {
+            execute(conn -> {
+                try (Statement stmt = conn.createStatement()) {
+                    stmt.execute("PRAGMA journal_mode = WAL;");
+                    stmt.execute("PRAGMA synchronous = NORMAL;");
+                }
+            });
+        }
         String schemaSql = loadSchemaSql();
         inTransaction(conn -> {
             try (Statement stmt = conn.createStatement()) {
@@ -165,6 +177,77 @@ public class DatabaseManager implements AutoCloseable {
         } finally {
             releaseIfTransient(conn);
         }
+    }
+
+    public synchronized long getChangeVersion() {
+        return query(DatabaseManager::readUserVersion);
+    }
+
+    public synchronized long inWriteTransaction(SqlConsumer<Connection> action) {
+        Connection conn = null;
+        try {
+            conn = acquireConnection();
+            if (this.inMemory) {
+                boolean previousAutoCommit = conn.getAutoCommit();
+                conn.setAutoCommit(false);
+                try {
+                    action.accept(conn);
+                    long version = bumpUserVersion(conn);
+                    conn.commit();
+                    return version;
+                } catch (SQLException | RuntimeException e) {
+                    try {
+                        conn.rollback();
+                    } catch (SQLException rollbackEx) {
+                        e.addSuppressed(rollbackEx);
+                    }
+                    throw e;
+                } finally {
+                    try {
+                        conn.setAutoCommit(previousAutoCommit);
+                    } catch (SQLException ignored) {
+                        // Connection is closing or already failed.
+                    }
+                }
+            }
+            try (Statement stmt = conn.createStatement()) {
+                stmt.execute("BEGIN IMMEDIATE;");
+            }
+            try {
+                action.accept(conn);
+                long version = bumpUserVersion(conn);
+                try (Statement stmt = conn.createStatement()) {
+                    stmt.execute("COMMIT;");
+                }
+                return version;
+            } catch (SQLException | RuntimeException e) {
+                try (Statement stmt = conn.createStatement()) {
+                    stmt.execute("ROLLBACK;");
+                } catch (SQLException rollbackEx) {
+                    e.addSuppressed(rollbackEx);
+                }
+                throw e;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("SQLite write transaction failed: " + e.getMessage(), e);
+        } finally {
+            releaseIfTransient(conn);
+        }
+    }
+
+    public static long readUserVersion(Connection conn) throws SQLException {
+        try (Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery("PRAGMA user_version;")) {
+            return rs.next() ? rs.getLong(1) : 0L;
+        }
+    }
+
+    private static long bumpUserVersion(Connection conn) throws SQLException {
+        long nextVersion = readUserVersion(conn) + 1L;
+        try (Statement stmt = conn.createStatement()) {
+            stmt.execute("PRAGMA user_version = " + nextVersion + ";");
+        }
+        return nextVersion;
     }
 
     @Override

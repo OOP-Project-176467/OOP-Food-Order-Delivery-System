@@ -13,6 +13,7 @@ import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.RestaurantStaff;
 import com.fooddelivery.model.user.User;
 import com.fooddelivery.service.AppSession;
+import com.fooddelivery.service.DataStore;
 import com.fooddelivery.service.MenuService;
 import com.fooddelivery.service.OrderService;
 import com.fooddelivery.util.AlertHelper;
@@ -150,6 +151,7 @@ public class StaffController {
     private Restaurant restaurant;
     private boolean creatingNewRestaurant = false;
     private boolean updatingRestaurantPicker = false;
+    private boolean refreshingMenu = false;
 
     @FXML
     public void initialize() {
@@ -168,7 +170,11 @@ public class StaffController {
         setupRestaurantPicker();
 
         loadRestaurant();
-        ViewRefresher.attach(rootPane, this::refreshLiveData);
+        ViewRefresher.attach(rootPane, () -> {
+            if (DataStore.getInstance().syncFromDatabase()) {
+                refreshLiveData();
+            }
+        });
     }
 
     // ------------------------------------------------------------------ restaurant selection & creation
@@ -346,12 +352,75 @@ public class StaffController {
     }
 
     private void refreshLiveData() {
-        if (restaurant == null) {
+        DataStore.getInstance().findUserById(staff.getUserId())
+                .filter(RestaurantStaff.class::isInstance)
+                .map(RestaurantStaff.class::cast)
+                .ifPresent(freshStaff -> {
+                    staff = freshStaff;
+                    AppSession.getInstance().refreshCurrentUser(freshStaff);
+                });
+
+        List<Restaurant> managed = menuService.findRestaurantsOf(staff);
+        if (managed.isEmpty()) {
+            restaurant = null;
+            AppSession.getInstance().setCurrentRestaurant(null);
+            if (!creatingNewRestaurant) {
+                creatingNewRestaurant = staff.canCreateRestaurant();
+                updateWorkspaceVisibility(false);
+            }
             return;
         }
+
+        String currentId = restaurant == null ? null : restaurant.getRestaurantId();
+        Restaurant matched = null;
+        if (currentId != null) {
+            for (Restaurant candidate : managed) {
+                if (candidate.getRestaurantId().equals(currentId)) {
+                    matched = candidate;
+                    break;
+                }
+            }
+        }
+        restaurant = matched != null ? matched : managed.get(0);
+        AppSession.getInstance().setCurrentRestaurant(restaurant);
+
+        if (staff.canCreateRestaurant()) {
+            updatingRestaurantPicker = true;
+            try {
+                if (hasRestaurantListChanged(managerRestaurantComboBox.getItems(), managed)) {
+                    managerRestaurantComboBox.getItems().setAll(managed);
+                }
+                managerRestaurantComboBox.setValue(restaurant);
+            } finally {
+                updatingRestaurantPicker = false;
+            }
+        } else {
+            restaurantChip.setText(restaurant.getName());
+        }
+
+        if (creatingNewRestaurant) {
+            return;
+        }
+        updateWorkspaceVisibility(true);
         refreshOrders();
         refreshMenu();
         refreshMenuRequests();
+    }
+
+    private static boolean hasRestaurantListChanged(List<Restaurant> existing, List<Restaurant> latest) {
+        if (existing.size() != latest.size()) {
+            return true;
+        }
+        for (int i = 0; i < existing.size(); i++) {
+            Restaurant a = existing.get(i);
+            Restaurant b = latest.get(i);
+            if (!a.getRestaurantId().equals(b.getRestaurantId())
+                    || !a.getName().equals(b.getName())
+                    || !a.getAddress().equals(b.getAddress())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Reloads this restaurant's orders; also called every few seconds by the auto-refresh timer. */
@@ -360,6 +429,7 @@ public class StaffController {
             return;
         }
         Order selected = ordersTable.getSelectionModel().getSelectedItem();
+        String selectedOrderId = selected == null ? null : selected.getOrderId();
         List<Order> visible = orderService.getRestaurantOrdersForStaff(staff, restaurant, orderFilterComboBox.getValue());
         orders.setAll(visible);
         ordersTable.refresh();
@@ -379,10 +449,17 @@ public class StaffController {
             }
         }
 
-        if (selected != null && orders.contains(selected)) {
-            ordersTable.getSelectionModel().select(selected);
+        Order freshSelected = null;
+        if (selectedOrderId != null) {
+            for (int i = 0; i < orders.size(); i++) {
+                if (orders.get(i).getOrderId().equals(selectedOrderId)) {
+                    freshSelected = orders.get(i);
+                    ordersTable.getSelectionModel().select(i);
+                    break;
+                }
+            }
         }
-        showOrderDetails(ordersTable.getSelectionModel().getSelectedItem());
+        showOrderDetails(freshSelected);
     }
 
     private void showOrderDetails(Order order) {
@@ -554,18 +631,44 @@ public class StaffController {
 
         menuTable.setItems(menuItems);
         menuTable.getSelectionModel().selectedItemProperty()
-                .addListener((obs, oldItem, newItem) -> fillForm(newItem));
+                .addListener((obs, oldItem, newItem) -> {
+                    if (!refreshingMenu) {
+                        fillForm(newItem);
+                    }
+                });
         fillForm(null);
     }
 
     private void refreshMenu() {
+        if (restaurant == null) {
+            return;
+        }
         MenuItem selected = menuTable.getSelectionModel().getSelectedItem();
-        menuItems.setAll(restaurant.getMenu().getItems());
-        menuTable.refresh();
+        String selectedItemId = selected == null ? null : selected.getItemId();
+        List<MenuItem> latestItems = restaurant.getMenu().getItems();
+        boolean selectionFound = false;
+
+        refreshingMenu = true;
+        try {
+            menuItems.setAll(latestItems);
+            menuTable.refresh();
+            if (selectedItemId != null) {
+                for (int i = 0; i < menuItems.size(); i++) {
+                    if (menuItems.get(i).getItemId().equals(selectedItemId)) {
+                        menuTable.getSelectionModel().select(i);
+                        selectionFound = true;
+                        break;
+                    }
+                }
+            }
+        } finally {
+            refreshingMenu = false;
+        }
+
         long available = menuItems.stream().filter(MenuItem::isAvailable).count();
         menuCountLabel.setText(menuItems.size() + " item(s) • " + available + " available");
-        if (selected != null && menuItems.contains(selected)) {
-            menuTable.getSelectionModel().select(selected);
+        if (selectedItemId != null && !selectionFound) {
+            fillForm(null);
         }
     }
 
@@ -756,6 +859,7 @@ public class StaffController {
             return;
         }
         MenuChangeRequest selected = requestsTable.getSelectionModel().getSelectedItem();
+        String selectedRequestId = selected == null ? null : selected.getRequestId();
         List<MenuChangeRequest> visible = staff.canManageMenu()
                 ? menuService.getMenuChangeRequests(restaurant, requestFilterComboBox.getValue())
                 : menuService.getMenuChangeRequestsByRequester(staff, requestFilterComboBox.getValue());
@@ -771,10 +875,17 @@ public class StaffController {
             requestCountLabel.setText(visible.size() + " request(s) • " + myPending + " pending");
         }
 
-        if (selected != null && menuRequests.contains(selected)) {
-            requestsTable.getSelectionModel().select(selected);
+        MenuChangeRequest freshSelected = null;
+        if (selectedRequestId != null) {
+            for (int i = 0; i < menuRequests.size(); i++) {
+                if (menuRequests.get(i).getRequestId().equals(selectedRequestId)) {
+                    freshSelected = menuRequests.get(i);
+                    requestsTable.getSelectionModel().select(i);
+                    break;
+                }
+            }
         }
-        showRequestDetails(requestsTable.getSelectionModel().getSelectedItem());
+        showRequestDetails(freshSelected);
     }
 
     private void showRequestDetails(MenuChangeRequest request) {
@@ -858,6 +969,7 @@ public class StaffController {
 
     @FXML
     private void handleRefresh() {
+        DataStore.getInstance().reloadFromDatabase();
         loadRestaurant();
     }
 

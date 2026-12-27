@@ -11,10 +11,12 @@ import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.User;
 import com.fooddelivery.service.AppSession;
 import com.fooddelivery.service.CartService;
+import com.fooddelivery.service.DataStore;
 import com.fooddelivery.service.MenuService;
 import com.fooddelivery.util.AlertHelper;
 import com.fooddelivery.util.FormatUtil;
 import com.fooddelivery.util.SceneManager;
+import com.fooddelivery.util.ViewRefresher;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.fxml.FXML;
@@ -146,6 +148,20 @@ public class CustomerMainController {
         menuSearchField.textProperty().addListener((obs, oldVal, newVal) -> refreshMenuTable());
 
         refreshRestaurantList("");
+        refreshCartSummary();
+        ViewRefresher.attach(restaurantListView, this::refreshLiveData);
+    }
+
+    private void refreshLiveData() {
+        if (!DataStore.getInstance().syncFromDatabase()) {
+            return;
+        }
+        Restaurant selectedRes = restaurantListView.getSelectionModel().getSelectedItem();
+        String selectedResId = selectedRes == null ? null : selectedRes.getRestaurantId();
+        MenuItem selectedItem = menuTableView.getSelectionModel().getSelectedItem();
+        String selectedItemId = selectedItem == null ? null : selectedItem.getItemId();
+
+        refreshRestaurantList(searchField.getText(), selectedResId, selectedItemId);
         refreshCartSummary();
     }
 
@@ -320,6 +336,12 @@ public class CustomerMainController {
     }
 
     private void refreshRestaurantList(String keyword) {
+        Restaurant current = restaurantListView.getSelectionModel().getSelectedItem();
+        String currentId = current == null ? null : current.getRestaurantId();
+        refreshRestaurantList(keyword, currentId, null);
+    }
+
+    private void refreshRestaurantList(String keyword, String preferredRestaurantId, String preferredItemId) {
         List<Restaurant> filtered = this.menuService.searchRestaurants(keyword);
         restaurantListView.setItems(FXCollections.observableArrayList(filtered));
         restaurantCountLabel.setText(filtered.size() + (filtered.size() == 1 ? " restaurant found" : " restaurants found"));
@@ -327,21 +349,29 @@ public class CustomerMainController {
         if (filtered.isEmpty()) {
             restaurantListView.getSelectionModel().clearSelection();
             updateSelectedRestaurantHeader(null);
-            refreshMenuTable();
+            refreshMenuTable(null);
             refreshReviewsList(null);
             return;
         }
 
-        Restaurant preferred = AppSession.getInstance().getCurrentRestaurant();
-        if (preferred != null) {
+        String targetId = preferredRestaurantId;
+        if (targetId == null) {
+            Restaurant preferred = AppSession.getInstance().getCurrentRestaurant();
+            targetId = preferred == null ? null : preferred.getRestaurantId();
+        }
+        Restaurant selected = filtered.get(0);
+        if (targetId != null) {
             for (Restaurant restaurant : filtered) {
-                if (restaurant.getRestaurantId().equals(preferred.getRestaurantId())) {
-                    restaurantListView.getSelectionModel().select(restaurant);
-                    return;
+                if (restaurant.getRestaurantId().equals(targetId)) {
+                    selected = restaurant;
+                    break;
                 }
             }
         }
-        restaurantListView.getSelectionModel().selectFirst();
+        restaurantListView.getSelectionModel().select(selected);
+        updateSelectedRestaurantHeader(selected);
+        refreshMenuTable(preferredItemId);
+        refreshReviewsList(selected);
     }
 
     private void updateSelectedRestaurantHeader(Restaurant restaurant) {
@@ -357,6 +387,10 @@ public class CustomerMainController {
     }
 
     private void refreshMenuTable() {
+        refreshMenuTable(null);
+    }
+
+    private void refreshMenuTable(String preferredItemId) {
         Restaurant selected = restaurantListView.getSelectionModel().getSelectedItem();
         if (selected == null) {
             menuTableView.getItems().clear();
@@ -366,7 +400,16 @@ public class CustomerMainController {
         List<MenuItem> filteredItems = MenuService.filterMenuItems(selected.getMenu().getItems(), menuSearchField.getText());
         menuTableView.setItems(FXCollections.observableArrayList(filteredItems));
         if (!filteredItems.isEmpty()) {
-            menuTableView.getSelectionModel().selectFirst();
+            int selectIndex = 0;
+            if (preferredItemId != null) {
+                for (int i = 0; i < filteredItems.size(); i++) {
+                    if (filteredItems.get(i).getItemId().equals(preferredItemId)) {
+                        selectIndex = i;
+                        break;
+                    }
+                }
+            }
+            menuTableView.getSelectionModel().select(selectIndex);
         } else {
             selectedItemLabel.setText("Select a dish to add");
         }

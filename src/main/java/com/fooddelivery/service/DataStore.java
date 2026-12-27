@@ -36,6 +36,7 @@ public class DataStore {
 
     private final DatabaseManager databaseManager;
     private final SqliteRepository repository;
+    private long lastSyncedVersion = -1L;
 
     private final List<User> users = new ArrayList<>();
     private final List<Restaurant> restaurants = new ArrayList<>();
@@ -71,52 +72,100 @@ public class DataStore {
         return this.databaseManager;
     }
 
-    public List<User> getUsers() { return Collections.unmodifiableList(this.users); }
-    public List<Restaurant> getRestaurants() { return Collections.unmodifiableList(this.restaurants); }
-    public List<Order> getOrders() { return Collections.unmodifiableList(this.orders); }
-    public List<Voucher> getVouchers() { return Collections.unmodifiableList(this.vouchers); }
-    public List<MenuChangeRequest> getMenuChangeRequests() { return Collections.unmodifiableList(this.menuChangeRequests); }
-
-    public synchronized void reloadFromDatabase() {
-        List<User> loadedUsers = this.repository.loadUsers();
-        List<Restaurant> loadedRestaurants = this.repository.loadRestaurants();
-        List<Voucher> loadedVouchers = this.repository.loadVouchers();
-        List<Order> loadedOrders = this.repository.loadOrders(loadedUsers, loadedRestaurants, loadedVouchers);
-        List<MenuChangeRequest> loadedRequests = this.repository.loadMenuChangeRequests();
-
-        this.users.clear();
-        this.users.addAll(loadedUsers);
-        this.restaurants.clear();
-        this.restaurants.addAll(loadedRestaurants);
-        this.vouchers.clear();
-        this.vouchers.addAll(loadedVouchers);
-        this.orders.clear();
-        this.orders.addAll(loadedOrders);
-        this.menuChangeRequests.clear();
-        this.menuChangeRequests.addAll(loadedRequests);
+    public synchronized List<User> getUsers() {
+        syncFromDatabase();
+        return Collections.unmodifiableList(new ArrayList<>(this.users));
     }
 
-    public Optional<User> findUserByUsername(String username) {
+    public synchronized List<Restaurant> getRestaurants() {
+        syncFromDatabase();
+        return Collections.unmodifiableList(new ArrayList<>(this.restaurants));
+    }
+
+    public synchronized List<Order> getOrders() {
+        syncFromDatabase();
+        return Collections.unmodifiableList(new ArrayList<>(this.orders));
+    }
+
+    public synchronized List<Voucher> getVouchers() {
+        syncFromDatabase();
+        return Collections.unmodifiableList(new ArrayList<>(this.vouchers));
+    }
+
+    public synchronized List<MenuChangeRequest> getMenuChangeRequests() {
+        syncFromDatabase();
+        return Collections.unmodifiableList(new ArrayList<>(this.menuChangeRequests));
+    }
+
+    /**
+     * Checks whether another application window/process has committed changes to the shared SQLite file
+     * and reloads the in-memory cache atomically when the database version has advanced.
+     *
+     * @return {@code true} if the database had newer changes and the cache was reloaded
+     */
+    public synchronized boolean syncFromDatabase() {
+        if (this.databaseManager.isInMemory()) {
+            return false;
+        }
+        long currentVersion = this.databaseManager.getChangeVersion();
+        if (currentVersion != this.lastSyncedVersion) {
+            reloadFromDatabase();
+            return true;
+        }
+        return false;
+    }
+
+    public synchronized void reloadFromDatabase() {
+        SqliteRepository.DatabaseSnapshot snapshot = this.repository.loadSnapshot();
+
+        this.users.clear();
+        this.users.addAll(snapshot.users());
+        this.restaurants.clear();
+        this.restaurants.addAll(snapshot.restaurants());
+        this.vouchers.clear();
+        this.vouchers.addAll(snapshot.vouchers());
+        this.orders.clear();
+        this.orders.addAll(snapshot.orders());
+        this.menuChangeRequests.clear();
+        this.menuChangeRequests.addAll(snapshot.menuChangeRequests());
+        this.lastSyncedVersion = snapshot.version();
+    }
+
+    private void recordWriteVersion(long newVersion) {
+        if (this.databaseManager.isInMemory()) {
+            this.lastSyncedVersion = newVersion;
+            return;
+        }
+        if (this.lastSyncedVersion >= 0L && newVersion == this.lastSyncedVersion + 1L) {
+            this.lastSyncedVersion = newVersion;
+        } else {
+            reloadFromDatabase();
+        }
+    }
+
+    public synchronized Optional<User> findUserByUsername(String username) {
         if (username == null) {
             return Optional.empty();
         }
+        syncFromDatabase();
         String key = username.trim();
         return this.users.stream()
                 .filter(user -> user.getUserName().equalsIgnoreCase(key))
                 .findFirst();
     }
 
-    public Optional<User> findUserById(String userId) {
+    public synchronized Optional<User> findUserById(String userId) {
         if (userId == null || userId.isBlank()) {
             return Optional.empty();
         }
+        syncFromDatabase();
         String key = userId.trim();
         return this.users.stream()
                 .filter(user -> user.getUserId().equals(key))
                 .findFirst();
     }
 
-    public User authenticate(String username, String password) throws AuthenticationException {
+    public synchronized User authenticate(String username, String password) throws AuthenticationException {
         User user = findUserByUsername(username).orElseThrow(AuthenticationException::new);
         if (!PasswordUtil.verify(password, user.getPasswordHash())) {
             throw new AuthenticationException();
@@ -127,39 +176,56 @@ public class DataStore {
         return user;
     }
 
-    public void registerUser(User user) throws UserAlreadyExistsException {
+    public synchronized void registerUser(User user) throws UserAlreadyExistsException {
         if (user == null) {
             throw new IllegalArgumentException("User must not be null");
         }
+        syncFromDatabase();
         if (findUserByUsername(user.getUserName()).isPresent()) {
             throw new UserAlreadyExistsException("Username \"" + user.getUserName() + "\" is already taken!");
         }
-        this.repository.insertUser(user);
+        long newVersion = this.repository.insertUser(user);
         this.users.add(user);
+        recordWriteVersion(newVersion);
     }
 
-    public void updateUser(User user) {
+    private static <T> void replaceIfPresent(List<T> list, T updated) {
+        int index = list.indexOf(updated);
+        if (index >= 0) {
+            list.set(index, updated);
+        }
+    }
+
+    public synchronized void updateUser(User user) {
         if (user == null) {
             throw new IllegalArgumentException("User must not be null");
         }
-        this.repository.updateUser(user);
+        long newVersion = this.repository.updateUser(user);
+        replaceIfPresent(this.users, user);
+        recordWriteVersion(newVersion);
     }
 
-    public void saveRestaurant(Restaurant restaurant) {
+    public synchronized void saveRestaurant(Restaurant restaurant) {
         if (restaurant == null) {
             throw new IllegalArgumentException("Restaurant must not be null");
         }
-        this.repository.saveRestaurant(restaurant);
-        if (findRestaurantById(restaurant.getRestaurantId()).isEmpty()) {
+        syncFromDatabase();
+        long newVersion = this.repository.saveRestaurant(restaurant);
+        int existingIndex = this.restaurants.indexOf(restaurant);
+        if (existingIndex >= 0) {
+            this.restaurants.set(existingIndex, restaurant);
+        } else {
             this.restaurants.add(restaurant);
         }
+        recordWriteVersion(newVersion);
     }
 
-    public void saveMenuItem(String restaurantId, MenuItem item) throws ItemNotFoundException {
+    public synchronized void saveMenuItem(String restaurantId, MenuItem item) throws ItemNotFoundException {
         if (restaurantId == null || item == null) {
             throw new IllegalArgumentException("Restaurant ID and MenuItem must not be null");
         }
-        Restaurant restaurant = findRestaurantById(restaurantId)
+        syncFromDatabase();
+        Restaurant restaurant = findRestaurantByIdInternal(restaurantId)
                 .orElseThrow(() -> new ItemNotFoundException("Restaurant " + restaurantId + " not found"));
         try {
             restaurant.getMenu().findItem(item.getItemId());
@@ -167,55 +233,67 @@ public class DataStore {
         } catch (ItemNotFoundException e) {
             restaurant.getMenu().addItem(item);
         }
-        this.repository.saveMenuItem(restaurantId, item);
+        long newVersion = this.repository.saveMenuItem(restaurantId, item);
+        recordWriteVersion(newVersion);
     }
 
-    public void deleteMenuItem(String restaurantId, String itemId) throws ItemNotFoundException {
+    public synchronized void deleteMenuItem(String restaurantId, String itemId) throws ItemNotFoundException {
         if (restaurantId == null || itemId == null) {
             throw new IllegalArgumentException("Restaurant ID and item ID must not be null");
         }
-        Restaurant restaurant = findRestaurantById(restaurantId)
+        syncFromDatabase();
+        Restaurant restaurant = findRestaurantByIdInternal(restaurantId)
                 .orElseThrow(() -> new ItemNotFoundException("Restaurant " + restaurantId + " not found"));
         restaurant.getMenu().removeItem(itemId);
-        this.repository.deleteMenuItem(itemId);
+        long newVersion = this.repository.deleteMenuItem(itemId);
+        recordWriteVersion(newVersion);
     }
 
-    public void persistMenuItem(Restaurant restaurant, MenuItem item) {
+    public synchronized void persistMenuItem(Restaurant restaurant, MenuItem item) {
         if (restaurant == null || item == null) {
             throw new IllegalArgumentException("Restaurant and MenuItem must not be null");
         }
-        this.repository.saveMenuItem(restaurant.getRestaurantId(), item);
+        long newVersion = this.repository.saveMenuItem(restaurant.getRestaurantId(), item);
+        recordWriteVersion(newVersion);
     }
 
-    public void persistMenuItemDeletion(String itemId) {
+    public synchronized void persistMenuItemDeletion(String itemId) {
         if (itemId == null) {
             throw new IllegalArgumentException("Item ID must not be null");
         }
-        this.repository.deleteMenuItem(itemId);
+        long newVersion = this.repository.deleteMenuItem(itemId);
+        recordWriteVersion(newVersion);
     }
 
-    public void saveVoucher(Voucher voucher) {
+    public synchronized void saveVoucher(Voucher voucher) {
         if (voucher == null) {
             throw new IllegalArgumentException("Voucher must not be null");
         }
-        this.repository.saveVoucher(voucher);
+        syncFromDatabase();
+        long newVersion = this.repository.saveVoucher(voucher);
+        boolean replaced = false;
         for (int i = 0; i < this.vouchers.size(); i++) {
             if (this.vouchers.get(i).getCode().equalsIgnoreCase(voucher.getCode())) {
                 this.vouchers.set(i, voucher);
-                return;
+                replaced = true;
+                break;
             }
         }
-        this.vouchers.add(voucher);
+        if (!replaced) {
+            this.vouchers.add(voucher);
+        }
+        recordWriteVersion(newVersion);
     }
 
-    public boolean hasCustomerUsedVoucher(Customer customer, String voucherCode) {
+    public synchronized boolean hasCustomerUsedVoucher(Customer customer, String voucherCode) {
         return hasCustomerUsedVoucher(customer, voucherCode, null);
     }
 
-    public boolean hasCustomerUsedVoucher(Customer customer, String voucherCode, String excludeOrderId) {
+    public synchronized boolean hasCustomerUsedVoucher(Customer customer, String voucherCode, String excludeOrderId) {
         if (customer == null || voucherCode == null || voucherCode.isBlank()) {
             return false;
         }
+        syncFromDatabase();
         String targetCode = voucherCode.trim();
         return this.orders.stream()
                 .filter(order -> excludeOrderId == null || !excludeOrderId.equals(order.getOrderId()))
@@ -225,119 +303,140 @@ public class DataStore {
                         && order.getVoucher().getCode().equalsIgnoreCase(targetCode));
     }
 
-    public void deleteVoucher(String code) {
+    public synchronized void deleteVoucher(String code) {
         if (code == null || code.isBlank()) {
             return;
         }
-        this.repository.deleteVoucher(code.trim().toUpperCase());
+        syncFromDatabase();
+        long newVersion = this.repository.deleteVoucher(code.trim().toUpperCase());
         this.vouchers.removeIf(v -> v.getCode().equalsIgnoreCase(code.trim()));
+        recordWriteVersion(newVersion);
     }
 
-    public void saveMenuChangeRequest(MenuChangeRequest request) {
+    public synchronized void saveMenuChangeRequest(MenuChangeRequest request) {
         if (request == null) {
             throw new IllegalArgumentException("Menu change request must not be null");
         }
-        this.repository.insertMenuChangeRequest(request);
+        long newVersion = this.repository.insertMenuChangeRequest(request);
         if (!this.menuChangeRequests.contains(request)) {
             this.menuChangeRequests.add(request);
         }
+        recordWriteVersion(newVersion);
     }
 
-    public void updateMenuChangeRequest(MenuChangeRequest request) {
+    public synchronized void updateMenuChangeRequest(MenuChangeRequest request) {
         if (request == null) {
             throw new IllegalArgumentException("Menu change request must not be null");
         }
-        this.repository.updateMenuChangeRequest(request);
+        long newVersion = this.repository.updateMenuChangeRequest(request);
+        replaceIfPresent(this.menuChangeRequests, request);
+        recordWriteVersion(newVersion);
     }
 
-    public List<MenuChangeRequest> findMenuChangeRequestsByRestaurant(String restaurantId) {
+    public synchronized List<MenuChangeRequest> findMenuChangeRequestsByRestaurant(String restaurantId) {
         if (restaurantId == null || restaurantId.isBlank()) {
             return List.of();
         }
+        syncFromDatabase();
         return this.menuChangeRequests.stream()
                 .filter(request -> restaurantId.equals(request.getRestaurantId()))
                 .collect(Collectors.toList());
     }
 
-    public Optional<MenuChangeRequest> findMenuChangeRequestById(String requestId) {
+    public synchronized Optional<MenuChangeRequest> findMenuChangeRequestById(String requestId) {
         if (requestId == null || requestId.isBlank()) {
             return Optional.empty();
         }
+        syncFromDatabase();
         return this.menuChangeRequests.stream()
                 .filter(request -> requestId.equals(request.getRequestId()))
                 .findFirst();
     }
 
-    public void saveOrder(Order order) {
+    public synchronized void saveOrder(Order order) {
         if (order == null) {
             throw new IllegalArgumentException("Order must not be null");
         }
-        this.repository.insertOrder(order);
+        long newVersion = this.repository.insertOrder(order);
         if (!this.orders.contains(order)) {
             this.orders.add(order);
         }
+        recordWriteVersion(newVersion);
     }
 
-    public void updateOrder(Order order) {
+    public synchronized void updateOrder(Order order) {
         if (order == null) {
             throw new IllegalArgumentException("Order must not be null");
         }
-        this.repository.updateOrder(order);
+        long newVersion = this.repository.updateOrder(order);
+        replaceIfPresent(this.orders, order);
+        recordWriteVersion(newVersion);
     }
 
-    public Optional<Restaurant> findRestaurantById(String restaurantId) {
+    public synchronized Optional<Restaurant> findRestaurantById(String restaurantId) {
+        syncFromDatabase();
+        return findRestaurantByIdInternal(restaurantId);
+    }
+
+    private Optional<Restaurant> findRestaurantByIdInternal(String restaurantId) {
         return this.restaurants.stream()
                 .filter(restaurant -> restaurant.getRestaurantId().equals(restaurantId))
                 .findFirst();
     }
 
-    public List<Restaurant> findRestaurantsByManager(Manager manager) {
+    public synchronized List<Restaurant> findRestaurantsByManager(Manager manager) {
         if (manager == null) {
             return List.of();
         }
+        syncFromDatabase();
         return this.restaurants.stream()
                 .filter(restaurant -> restaurant.isManagedBy(manager))
                 .collect(Collectors.toList());
     }
 
-    public Optional<Voucher> findVoucherByCode(String code) {
+    public synchronized Optional<Voucher> findVoucherByCode(String code) {
         if (code == null) {
             return Optional.empty();
         }
+        syncFromDatabase();
         String key = code.trim();
         return this.vouchers.stream()
                 .filter(voucher -> voucher.getCode().equalsIgnoreCase(key))
                 .findFirst();
     }
 
-    public Optional<Order> findOrderById(String orderId) {
+    public synchronized Optional<Order> findOrderById(String orderId) {
+        syncFromDatabase();
         return this.orders.stream()
                 .filter(order -> order.getOrderId().equals(orderId))
                 .findFirst();
     }
 
-    public List<Order> findOrdersByCustomer(Customer customer) {
+    public synchronized List<Order> findOrdersByCustomer(Customer customer) {
         if (customer == null) {
             return List.of();
         }
+        syncFromDatabase();
         return this.orders.stream()
                 .filter(order -> order.getCustomer().getUserId().equals(customer.getUserId()))
                 .collect(Collectors.toList());
     }
 
-    public List<Order> findOrdersByRestaurant(Restaurant restaurant) {
+    public synchronized List<Order> findOrdersByRestaurant(Restaurant restaurant) {
         if (restaurant == null) {
             return List.of();
         }
+        syncFromDatabase();
         return this.orders.stream()
                 .filter(order -> Objects.equals(order.getRestaurant(), restaurant))
                 .collect(Collectors.toList());
     }
 
-    public List<Order> findReviewedOrdersByRestaurant(String restaurantId) {
+    public synchronized List<Order> findReviewedOrdersByRestaurant(String restaurantId) {
         if (restaurantId == null || restaurantId.isBlank()) {
             return List.of();
         }
+        syncFromDatabase();
         return this.orders.stream()
                 .filter(order -> order.getRestaurant() != null
                         && restaurantId.equals(order.getRestaurant().getRestaurantId())
@@ -346,45 +445,50 @@ public class DataStore {
                 .collect(Collectors.toList());
     }
 
-    public List<Order> findOrdersByDriver(Driver driver) {
+    public synchronized List<Order> findOrdersByDriver(Driver driver) {
         if (driver == null) {
             return List.of();
         }
+        syncFromDatabase();
         return this.orders.stream()
                 .filter(order -> Objects.equals(order.getDriver(), driver))
                 .collect(Collectors.toList());
     }
 
-    public List<Order> findOrdersWaitingForDriver() {
+    public synchronized List<Order> findOrdersWaitingForDriver() {
+        syncFromDatabase();
         return this.orders.stream()
                 .filter(order -> order.getStatus() == OrderStatus.WAITING_FOR_DRIVER && order.getDriver() == null)
                 .collect(Collectors.toList());
     }
 
-    public boolean hasActiveOrders(User user) {
+    public synchronized boolean hasActiveOrders(User user) {
         if (user == null) {
             return false;
         }
+        syncFromDatabase();
         return this.orders.stream()
                 .filter(Order::isActive)
                 .anyMatch(order -> Objects.equals(order.getCustomer(), user)
                         || Objects.equals(order.getDriver(), user));
     }
 
-    public boolean hasActiveOrders(Restaurant restaurant) {
+    public synchronized boolean hasActiveOrders(Restaurant restaurant) {
         if (restaurant == null) {
             return false;
         }
+        syncFromDatabase();
         return this.orders.stream()
                 .filter(Order::isActive)
                 .anyMatch(order -> Objects.equals(order.getRestaurant(), restaurant));
     }
 
-    public void removeUser(User user) {
+    public synchronized void removeUser(User user) {
+        syncFromDatabase();
         if (user == null || !this.users.contains(user)) {
             return;
         }
-        this.repository.deleteUser(user);
+        long newVersion = this.repository.deleteUser(user);
         this.users.remove(user);
         if (user instanceof Manager) {
             this.restaurants.stream()
@@ -395,24 +499,28 @@ public class DataStore {
         this.orders.stream()
                 .filter(order -> Objects.equals(order.getDriver(), user))
                 .forEach(order -> order.setDriver(null));
+        recordWriteVersion(newVersion);
     }
 
-    public void addRestaurant(Restaurant restaurant) {
+    public synchronized void addRestaurant(Restaurant restaurant) {
         if (restaurant == null) {
             throw new IllegalArgumentException("Restaurant must not be null");
         }
-        if (findRestaurantById(restaurant.getRestaurantId()).isPresent()) {
+        syncFromDatabase();
+        if (findRestaurantByIdInternal(restaurant.getRestaurantId()).isPresent()) {
             throw new IllegalArgumentException("Restaurant " + restaurant.getRestaurantId() + " already exists");
         }
-        this.repository.saveRestaurant(restaurant);
+        long newVersion = this.repository.saveRestaurant(restaurant);
         this.restaurants.add(restaurant);
+        recordWriteVersion(newVersion);
     }
 
-    public void removeRestaurant(Restaurant restaurant) {
+    public synchronized void removeRestaurant(Restaurant restaurant) {
+        syncFromDatabase();
         if (restaurant == null || !this.restaurants.contains(restaurant)) {
             return;
         }
-        this.repository.deleteRestaurant(restaurant.getRestaurantId());
+        long newVersion = this.repository.deleteRestaurant(restaurant.getRestaurantId());
         this.orders.removeIf(order -> Objects.equals(order.getRestaurant(), restaurant));
         this.menuChangeRequests.removeIf(request -> restaurant.getRestaurantId().equals(request.getRestaurantId()));
         if (this.restaurants.remove(restaurant)) {
@@ -422,12 +530,14 @@ public class DataStore {
                     .filter(staff -> restaurant.getRestaurantId().equals(staff.getRestaurantId()))
                     .forEach(staff -> staff.setRestaurantId(null));
         }
+        recordWriteVersion(newVersion);
     }
 
-    public List<RestaurantStaff> findStaffByRestaurant(String restaurantId) {
+    public synchronized List<RestaurantStaff> findStaffByRestaurant(String restaurantId) {
         if (restaurantId == null || restaurantId.isBlank()) {
             return List.of();
         }
+        syncFromDatabase();
         return this.users.stream()
                 .filter(user -> user instanceof RestaurantStaff)
                 .map(user -> (RestaurantStaff) user)
@@ -439,7 +549,8 @@ public class DataStore {
      * Computes the next collision-free numeric ID from the shared User ID sequence
      * so Staff and Chef accounts share the same User ID space (USER_&lt;id&gt; &amp; staff_&lt;id&gt;/chef_&lt;id&gt;).
      */
-    public int nextUserNumericId(String usernamePrefix) {
+    public synchronized int nextUserNumericId(String usernamePrefix) {
+        syncFromDatabase();
         int maxUserId = this.users.stream()
                 .mapToInt(user -> numericSuffix(user.getUserId()))
                 .max()
@@ -448,14 +559,26 @@ public class DataStore {
         String normalizedPrefix = (usernamePrefix == null || usernamePrefix.isBlank())
                 ? null
                 : usernamePrefix.trim().toLowerCase(Locale.ROOT);
-        while (findUserById("USER_" + candidate).isPresent()
-                || (normalizedPrefix != null && findUserByUsername(normalizedPrefix + "_" + candidate).isPresent())) {
+        while (findUserByIdInternal("USER_" + candidate).isPresent()
+                || (normalizedPrefix != null && findUserByUsernameInternal(normalizedPrefix + "_" + candidate).isPresent())) {
             candidate++;
         }
         return candidate;
     }
 
-    public String nextUsernameWithPrefix(String prefix) {
+    private Optional<User> findUserByIdInternal(String userId) {
+        return this.users.stream()
+                .filter(user -> user.getUserId().equals(userId))
+                .findFirst();
+    }
+
+    private Optional<User> findUserByUsernameInternal(String username) {
+        return this.users.stream()
+                .filter(user -> user.getUserName().equalsIgnoreCase(username))
+                .findFirst();
+    }
+
+    public synchronized String nextUsernameWithPrefix(String prefix) {
         if (prefix == null || prefix.isBlank()) {
             throw new IllegalArgumentException("Username prefix must not be blank");
         }
@@ -463,7 +586,8 @@ public class DataStore {
         return normalizedPrefix + "_" + nextUserNumericId(normalizedPrefix);
     }
 
-    public String nextRestaurantId() {
+    public synchronized String nextRestaurantId() {
+        syncFromDatabase();
         int max = this.restaurants.stream()
                 .mapToInt(restaurant -> numericSuffix(restaurant.getRestaurantId()))
                 .max()
@@ -471,7 +595,8 @@ public class DataStore {
         return "RES_" + (max + 1);
     }
 
-    public String nextMenuItemId() {
+    public synchronized String nextMenuItemId() {
+        syncFromDatabase();
         int max = this.restaurants.stream()
                 .flatMap(restaurant -> restaurant.getMenu().getItems().stream())
                 .mapToInt(item -> numericSuffix(item.getItemId()))

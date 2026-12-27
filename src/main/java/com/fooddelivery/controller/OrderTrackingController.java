@@ -10,6 +10,7 @@ import com.fooddelivery.model.user.Customer;
 import com.fooddelivery.model.user.Driver;
 import com.fooddelivery.model.user.User;
 import com.fooddelivery.service.AppSession;
+import com.fooddelivery.service.DataStore;
 import com.fooddelivery.service.OrderService;
 import com.fooddelivery.util.AlertHelper;
 import com.fooddelivery.util.FormatUtil;
@@ -101,7 +102,11 @@ public class OrderTrackingController {
         if (!orders.isEmpty()) {
             ordersTable.getSelectionModel().selectFirst();
         }
-        ViewRefresher.attach(rootPane, this::refresh);
+        ViewRefresher.attach(rootPane, () -> {
+            if (DataStore.getInstance().syncFromDatabase()) {
+                refresh();
+            }
+        });
     }
 
     private void setupTable() {
@@ -139,15 +144,39 @@ public class OrderTrackingController {
 
     /** Reloads the customer's orders, keeping the current selection. Called by the auto-refresh timer too. */
     private void refresh() {
+        DataStore.getInstance().findUserById(customer.getUserId())
+                .filter(Customer.class::isInstance)
+                .map(Customer.class::cast)
+                .ifPresent(freshCustomer -> {
+                    customer = freshCustomer;
+                    AppSession.getInstance().refreshCurrentUser(freshCustomer);
+                });
+
         Order selected = ordersTable.getSelectionModel().getSelectedItem();
+        String selectedOrderId = selected == null ? null : selected.getOrderId();
         List<Order> latest = orderService.getCustomerOrders(customer);
         orders.setAll(latest);
         ordersTable.refresh();
         long active = latest.stream().filter(Order::isActive).count();
         orderCountLabel.setText(latest.size() + " order(s) • " + active + " in progress");
-        if (selected != null && orders.contains(selected)) {
-            ordersTable.getSelectionModel().select(selected);
-            showDetails(selected);
+
+        Order freshSelected = null;
+        if (selectedOrderId != null) {
+            for (int i = 0; i < orders.size(); i++) {
+                if (orders.get(i).getOrderId().equals(selectedOrderId)) {
+                    freshSelected = orders.get(i);
+                    ordersTable.getSelectionModel().select(i);
+                    break;
+                }
+            }
+        }
+        if (freshSelected != null) {
+            showDetails(freshSelected);
+        } else if (!orders.isEmpty()) {
+            ordersTable.getSelectionModel().selectFirst();
+            showDetails(orders.get(0));
+        } else {
+            showDetails(null);
         }
     }
 
@@ -271,6 +300,7 @@ public class OrderTrackingController {
 
     @FXML
     private void handleRefresh() {
+        DataStore.getInstance().reloadFromDatabase();
         refresh();
     }
 

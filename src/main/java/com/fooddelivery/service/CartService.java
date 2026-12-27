@@ -47,7 +47,9 @@ public class CartService {
             throw new IllegalArgumentException("Restaurant, cart, and menu item must not be null.");
         }
         int quantity = parseQuantity(quantityText);
-        MenuItem verified = restaurant.getMenu().findItem(selectedItem.getItemId());
+        Restaurant currentRestaurant = this.dataStore.findRestaurantById(restaurant.getRestaurantId())
+                .orElse(restaurant);
+        MenuItem verified = currentRestaurant.getMenu().findItem(selectedItem.getItemId());
         if (!verified.isAvailable()) {
             throw new ItemNotFoundException(verified.getName() + " is currently unavailable.");
         }

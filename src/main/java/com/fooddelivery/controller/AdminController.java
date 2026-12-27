@@ -6,9 +6,11 @@ import com.fooddelivery.model.user.Admin;
 import com.fooddelivery.model.user.User;
 import com.fooddelivery.service.AdminService;
 import com.fooddelivery.service.AppSession;
+import com.fooddelivery.service.DataStore;
 import com.fooddelivery.util.AlertHelper;
 import com.fooddelivery.util.SceneManager;
 import com.fooddelivery.util.StatusBadge;
+import com.fooddelivery.util.ViewRefresher;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -19,6 +21,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.BorderPane;
 
 import java.util.List;
 import java.util.Objects;
@@ -30,6 +33,7 @@ public class AdminController {
     static final String STATUS_ACTIVE = "ACTIVE";
     static final String STATUS_LOCKED = "LOCKED";
 
+    @FXML private BorderPane rootPane;
     @FXML private Label welcomeLabel;
     @FXML private Label summaryChip;
 
@@ -64,6 +68,13 @@ public class AdminController {
 
         setupUsersTable();
         refreshUsers();
+        ViewRefresher.attach(rootPane, this::refreshLiveUsers);
+    }
+
+    private void refreshLiveUsers() {
+        if (DataStore.getInstance().syncFromDatabase()) {
+            refreshUsers();
+        }
     }
 
     private void setupUsersTable() {
@@ -96,7 +107,16 @@ public class AdminController {
     }
 
     private void refreshUsers() {
+        DataStore.getInstance().findUserById(admin.getUserId())
+                .filter(Admin.class::isInstance)
+                .map(Admin.class::cast)
+                .ifPresent(freshAdmin -> {
+                    admin = freshAdmin;
+                    AppSession.getInstance().refreshCurrentUser(freshAdmin);
+                });
+
         User selected = usersTable.getSelectionModel().getSelectedItem();
+        String selectedUserId = selected == null ? null : selected.getUserId();
         List<User> all = adminService.getAllUsers();
         List<User> visible = adminService.filterUsers(roleFilterComboBox.getValue(), userSearchField.getText());
         users.setAll(visible);
@@ -107,8 +127,13 @@ public class AdminController {
         userCountLabel.setText(visible.size() + " shown • " + all.size() + " total • " + locked + " locked");
         summaryChip.setText(all.size() + " users • " + active + " active • " + locked + " locked");
 
-        if (selected != null && users.contains(selected)) {
-            usersTable.getSelectionModel().select(selected);
+        if (selectedUserId != null) {
+            for (int i = 0; i < users.size(); i++) {
+                if (users.get(i).getUserId().equals(selectedUserId)) {
+                    usersTable.getSelectionModel().select(i);
+                    break;
+                }
+            }
         }
         updateUserButtons();
     }
@@ -169,6 +194,7 @@ public class AdminController {
 
     @FXML
     private void handleRefresh() {
+        DataStore.getInstance().reloadFromDatabase();
         refreshUsers();
     }
 

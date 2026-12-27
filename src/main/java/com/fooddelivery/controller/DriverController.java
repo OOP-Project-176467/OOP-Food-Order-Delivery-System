@@ -7,6 +7,7 @@ import com.fooddelivery.model.payment.PaymentStatus;
 import com.fooddelivery.model.user.Driver;
 import com.fooddelivery.model.user.User;
 import com.fooddelivery.service.AppSession;
+import com.fooddelivery.service.DataStore;
 import com.fooddelivery.service.OrderService;
 import com.fooddelivery.util.AlertHelper;
 import com.fooddelivery.util.FormatUtil;
@@ -94,7 +95,11 @@ public class DriverController {
                 .addListener((obs, oldOrder, newOrder) -> showSelectedDelivery(newOrder));
 
         refresh();
-        ViewRefresher.attach(rootPane, this::refresh);
+        ViewRefresher.attach(rootPane, () -> {
+            if (DataStore.getInstance().syncFromDatabase()) {
+                refresh();
+            }
+        });
     }
 
     private void setupTables() {
@@ -116,10 +121,24 @@ public class DriverController {
 
     /** Reloads all lists from OrderService; also called every few seconds by the auto-refresh timer. */
     private void refresh() {
+        DataStore.getInstance().findUserById(driver.getUserId())
+                .filter(Driver.class::isInstance)
+                .map(Driver.class::cast)
+                .ifPresent(freshDriver -> {
+                    driver = freshDriver;
+                    AppSession.getInstance().refreshCurrentUser(freshDriver);
+                });
+
         Order selectedWaiting = waitingTable.getSelectionModel().getSelectedItem();
+        String selectedWaitingId = selectedWaiting == null ? null : selectedWaiting.getOrderId();
         waitingOrders.setAll(orderService.getWaitingOrdersForDriver());
-        if (selectedWaiting != null && waitingOrders.contains(selectedWaiting)) {
-            waitingTable.getSelectionModel().select(selectedWaiting);
+        if (selectedWaitingId != null) {
+            for (int i = 0; i < waitingOrders.size(); i++) {
+                if (waitingOrders.get(i).getOrderId().equals(selectedWaitingId)) {
+                    waitingTable.getSelectionModel().select(i);
+                    break;
+                }
+            }
         }
         waitingCountLabel.setText(waitingOrders.size() + " order(s) waiting");
 
@@ -128,6 +147,7 @@ public class DriverController {
         historyTable.refresh();
 
         Order selectedActive = activeDeliveriesList.getSelectionModel().getSelectedItem();
+        String selectedActiveId = selectedActive == null ? null : selectedActive.getOrderId();
         List<Order> current = orderService.getCurrentDeliveries(driver);
         activeDeliveries.setAll(current);
         activeDeliveriesList.refresh();
@@ -140,12 +160,21 @@ public class DriverController {
         activeDeliveriesList.setManaged(hasActive);
 
         if (hasActive) {
-            if (selectedActive != null && activeDeliveries.contains(selectedActive)) {
-                activeDeliveriesList.getSelectionModel().select(selectedActive);
-            } else {
-                activeDeliveriesList.getSelectionModel().selectFirst();
+            Order freshActive = null;
+            if (selectedActiveId != null) {
+                for (int i = 0; i < activeDeliveries.size(); i++) {
+                    if (activeDeliveries.get(i).getOrderId().equals(selectedActiveId)) {
+                        freshActive = activeDeliveries.get(i);
+                        activeDeliveriesList.getSelectionModel().select(i);
+                        break;
+                    }
+                }
             }
-            showSelectedDelivery(activeDeliveriesList.getSelectionModel().getSelectedItem());
+            if (freshActive == null) {
+                activeDeliveriesList.getSelectionModel().selectFirst();
+                freshActive = activeDeliveries.get(0);
+            }
+            showSelectedDelivery(freshActive);
         } else {
             showSelectedDelivery(null);
         }
@@ -268,6 +297,7 @@ public class DriverController {
 
     @FXML
     private void handleRefresh() {
+        DataStore.getInstance().reloadFromDatabase();
         refresh();
     }
 

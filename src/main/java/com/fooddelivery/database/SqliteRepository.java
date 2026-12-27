@@ -38,11 +38,51 @@ import java.util.Map;
 public class SqliteRepository {
     private final DatabaseManager databaseManager;
 
+    public record DatabaseSnapshot(
+            long version,
+            List<User> users,
+            List<Restaurant> restaurants,
+            List<Voucher> vouchers,
+            List<Order> orders,
+            List<MenuChangeRequest> menuChangeRequests
+    ) {
+    }
+
     public SqliteRepository(DatabaseManager databaseManager) {
         if (databaseManager == null) {
             throw new IllegalArgumentException("DatabaseManager must not be null");
         }
         this.databaseManager = databaseManager;
+    }
+
+    public DatabaseSnapshot loadSnapshot() {
+        return this.databaseManager.query(conn -> {
+            boolean previousAutoCommit = conn.getAutoCommit();
+            conn.setAutoCommit(false);
+            try {
+                long version = DatabaseManager.readUserVersion(conn);
+                List<User> users = loadUsers(conn);
+                List<Restaurant> restaurants = loadRestaurants(conn);
+                List<Voucher> vouchers = loadVouchers(conn);
+                List<Order> orders = loadOrders(conn, users, restaurants, vouchers);
+                List<MenuChangeRequest> requests = loadMenuChangeRequests(conn);
+                conn.commit();
+                return new DatabaseSnapshot(version, users, restaurants, vouchers, orders, requests);
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    conn.rollback();
+                } catch (SQLException rollbackEx) {
+                    e.addSuppressed(rollbackEx);
+                }
+                throw e;
+            } finally {
+                try {
+                    conn.setAutoCommit(previousAutoCommit);
+                } catch (SQLException ignored) {
+                    // Connection is closing or already failed.
+                }
+            }
+        });
     }
 
     public boolean isEmpty() {
@@ -54,26 +94,28 @@ public class SqliteRepository {
     }
 
     public List<User> loadUsers() {
+        return this.databaseManager.query(this::loadUsers);
+    }
+
+    private List<User> loadUsers(Connection conn) throws SQLException {
         String sql = "SELECT user_id, user_type, username, password_hash, email, phone, "
                 + "delivery_address, staff_role, vehicle_number, driver_available, "
                 + "restaurant_id, locked FROM users ORDER BY rowid";
-        return this.databaseManager.query(conn -> {
-            List<User> result = new ArrayList<>();
-            try (PreparedStatement ps = conn.prepareStatement(sql);
-                 ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    result.add(mapUser(rs));
-                }
+        List<User> result = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                result.add(mapUser(rs));
             }
-            return result;
-        });
+        }
+        return result;
     }
 
-    public void insertUser(User user) {
+    public long insertUser(User user) {
         String sql = "INSERT INTO users (user_id, user_type, username, password_hash, email, phone, "
                 + "delivery_address, staff_role, vehicle_number, driver_available, "
                 + "restaurant_id, locked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-        this.databaseManager.execute(conn -> {
+        return this.databaseManager.inWriteTransaction(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 bindUserInsert(ps, user);
                 ps.executeUpdate();
@@ -81,11 +123,11 @@ public class SqliteRepository {
         });
     }
 
-    public void updateUser(User user) {
+    public long updateUser(User user) {
         String sql = "UPDATE users SET user_type = ?, username = ?, password_hash = ?, email = ?, phone = ?, "
                 + "delivery_address = ?, staff_role = ?, vehicle_number = ?, "
                 + "driver_available = ?, restaurant_id = ?, locked = ? WHERE user_id = ?";
-        this.databaseManager.execute(conn -> {
+        return this.databaseManager.inWriteTransaction(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setString(1, user.getUserType());
                 ps.setString(2, user.getUserName());
@@ -99,8 +141,8 @@ public class SqliteRepository {
         });
     }
 
-    public void deleteUser(User user) {
-        this.databaseManager.inTransaction(conn -> {
+    public long deleteUser(User user) {
+        return this.databaseManager.inWriteTransaction(conn -> {
             executeUpdate(conn, "UPDATE restaurants SET manager_id = NULL WHERE manager_id = ?", user.getUserId());
             executeUpdate(conn, "UPDATE orders SET driver_id = NULL WHERE driver_id = ?", user.getUserId());
             executeUpdate(conn, "DELETE FROM orders WHERE customer_id = ?", user.getUserId());
@@ -109,57 +151,59 @@ public class SqliteRepository {
     }
 
     public List<Restaurant> loadRestaurants() {
+        return this.databaseManager.query(this::loadRestaurants);
+    }
+
+    private List<Restaurant> loadRestaurants(Connection conn) throws SQLException {
         String resSql = "SELECT restaurant_id, name, address, rating, manager_id FROM restaurants ORDER BY rowid";
         String itemSql = "SELECT item_id, restaurant_id, name, description, price, is_available "
                 + "FROM menu_items ORDER BY rowid";
 
-        return this.databaseManager.query(conn -> {
-            List<Restaurant> restaurants = new ArrayList<>();
-            Map<String, Restaurant> byId = new HashMap<>();
+        List<Restaurant> restaurants = new ArrayList<>();
+        Map<String, Restaurant> byId = new HashMap<>();
 
-            try (PreparedStatement ps = conn.prepareStatement(resSql);
-                 ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    Restaurant restaurant = new Restaurant(
-                            rs.getString("restaurant_id"),
+        try (PreparedStatement ps = conn.prepareStatement(resSql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                Restaurant restaurant = new Restaurant(
+                        rs.getString("restaurant_id"),
+                        rs.getString("name"),
+                        rs.getString("address"),
+                        rs.getString("manager_id")
+                );
+                restaurant.setRating(rs.getFloat("rating"));
+                restaurants.add(restaurant);
+                byId.put(restaurant.getRestaurantId(), restaurant);
+            }
+        }
+
+        try (PreparedStatement ps = conn.prepareStatement(itemSql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                Restaurant owner = byId.get(rs.getString("restaurant_id"));
+                if (owner != null) {
+                    MenuItem item = new MenuItem(
+                            rs.getString("item_id"),
                             rs.getString("name"),
-                            rs.getString("address"),
-                            rs.getString("manager_id")
+                            rs.getString("description"),
+                            rs.getDouble("price"),
+                            rs.getInt("is_available") != 0
                     );
-                    restaurant.setRating(rs.getFloat("rating"));
-                    restaurants.add(restaurant);
-                    byId.put(restaurant.getRestaurantId(), restaurant);
+                    owner.getMenu().addItem(item);
                 }
             }
-
-            try (PreparedStatement ps = conn.prepareStatement(itemSql);
-                 ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    Restaurant owner = byId.get(rs.getString("restaurant_id"));
-                    if (owner != null) {
-                        MenuItem item = new MenuItem(
-                                rs.getString("item_id"),
-                                rs.getString("name"),
-                                rs.getString("description"),
-                                rs.getDouble("price"),
-                                rs.getInt("is_available") != 0
-                        );
-                        owner.getMenu().addItem(item);
-                    }
-                }
-            }
-            return restaurants;
-        });
+        }
+        return restaurants;
     }
 
-    public void saveRestaurant(Restaurant restaurant) {
+    public long saveRestaurant(Restaurant restaurant) {
         if (restaurant == null) {
             throw new IllegalArgumentException("Restaurant must not be null");
         }
         String resSql = "INSERT INTO restaurants (restaurant_id, name, address, rating, manager_id) VALUES (?, ?, ?, ?, ?) "
                 + "ON CONFLICT(restaurant_id) DO UPDATE SET "
                 + "name = excluded.name, address = excluded.address, rating = excluded.rating, manager_id = excluded.manager_id";
-        this.databaseManager.inTransaction(conn -> {
+        return this.databaseManager.inWriteTransaction(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(resSql)) {
                 ps.setString(1, restaurant.getRestaurantId());
                 ps.setString(2, restaurant.getName());
@@ -174,8 +218,8 @@ public class SqliteRepository {
         });
     }
 
-    public void deleteRestaurant(String restaurantId) {
-        this.databaseManager.inTransaction(conn -> {
+    public long deleteRestaurant(String restaurantId) {
+        return this.databaseManager.inWriteTransaction(conn -> {
             executeUpdate(conn, "UPDATE users SET restaurant_id = NULL WHERE restaurant_id = ?", restaurantId);
             executeUpdate(conn, "DELETE FROM menu_change_requests WHERE restaurant_id = ?", restaurantId);
             executeUpdate(conn, "DELETE FROM orders WHERE restaurant_id = ?", restaurantId);
@@ -184,46 +228,48 @@ public class SqliteRepository {
     }
 
     public List<MenuChangeRequest> loadMenuChangeRequests() {
+        return this.databaseManager.query(this::loadMenuChangeRequests);
+    }
+
+    private List<MenuChangeRequest> loadMenuChangeRequests(Connection conn) throws SQLException {
         String sql = "SELECT request_id, restaurant_id, requested_by_user_id, requested_by_username, "
                 + "requested_by_role, change_type, target_item_id, item_name, item_description, "
                 + "item_price, item_available, note, status, created_at, reviewed_by_username, reviewed_at "
                 + "FROM menu_change_requests ORDER BY rowid";
-        return this.databaseManager.query(conn -> {
-            List<MenuChangeRequest> requests = new ArrayList<>();
-            try (PreparedStatement ps = conn.prepareStatement(sql);
-                 ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    String reviewedAtStr = rs.getString("reviewed_at");
-                    requests.add(MenuChangeRequest.reconstitute(
-                            rs.getString("request_id"),
-                            rs.getString("restaurant_id"),
-                            rs.getString("requested_by_user_id"),
-                            rs.getString("requested_by_username"),
-                            rs.getString("requested_by_role"),
-                            MenuChangeRequest.ChangeType.fromString(rs.getString("change_type")),
-                            rs.getString("target_item_id"),
-                            rs.getString("item_name"),
-                            rs.getString("item_description"),
-                            rs.getDouble("item_price"),
-                            rs.getInt("item_available") != 0,
-                            rs.getString("note"),
-                            MenuChangeRequest.Status.fromString(rs.getString("status")),
-                            LocalDateTime.parse(rs.getString("created_at")),
-                            rs.getString("reviewed_by_username"),
-                            reviewedAtStr == null ? null : LocalDateTime.parse(reviewedAtStr)
-                    ));
-                }
+        List<MenuChangeRequest> requests = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                String reviewedAtStr = rs.getString("reviewed_at");
+                requests.add(MenuChangeRequest.reconstitute(
+                        rs.getString("request_id"),
+                        rs.getString("restaurant_id"),
+                        rs.getString("requested_by_user_id"),
+                        rs.getString("requested_by_username"),
+                        rs.getString("requested_by_role"),
+                        MenuChangeRequest.ChangeType.fromString(rs.getString("change_type")),
+                        rs.getString("target_item_id"),
+                        rs.getString("item_name"),
+                        rs.getString("item_description"),
+                        rs.getDouble("item_price"),
+                        rs.getInt("item_available") != 0,
+                        rs.getString("note"),
+                        MenuChangeRequest.Status.fromString(rs.getString("status")),
+                        LocalDateTime.parse(rs.getString("created_at")),
+                        rs.getString("reviewed_by_username"),
+                        reviewedAtStr == null ? null : LocalDateTime.parse(reviewedAtStr)
+                ));
             }
-            return requests;
-        });
+        }
+        return requests;
     }
 
-    public void insertMenuChangeRequest(MenuChangeRequest request) {
+    public long insertMenuChangeRequest(MenuChangeRequest request) {
         String sql = "INSERT INTO menu_change_requests (request_id, restaurant_id, requested_by_user_id, "
                 + "requested_by_username, requested_by_role, change_type, target_item_id, item_name, "
                 + "item_description, item_price, item_available, note, status, created_at, "
                 + "reviewed_by_username, reviewed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-        this.databaseManager.execute(conn -> {
+        return this.databaseManager.inWriteTransaction(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setString(1, request.getRequestId());
                 ps.setString(2, request.getRestaurantId());
@@ -246,10 +292,10 @@ public class SqliteRepository {
         });
     }
 
-    public void updateMenuChangeRequest(MenuChangeRequest request) {
+    public long updateMenuChangeRequest(MenuChangeRequest request) {
         String sql = "UPDATE menu_change_requests SET status = ?, reviewed_by_username = ?, reviewed_at = ? "
                 + "WHERE request_id = ?";
-        this.databaseManager.execute(conn -> {
+        return this.databaseManager.inWriteTransaction(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setString(1, request.getStatus().name());
                 setNullableString(ps, 2, request.getReviewedByUsername());
@@ -260,13 +306,13 @@ public class SqliteRepository {
         });
     }
 
-    public void saveMenuItem(String restaurantId, MenuItem item) {
-        this.databaseManager.execute(conn -> upsertMenuItem(conn, restaurantId, item));
+    public long saveMenuItem(String restaurantId, MenuItem item) {
+        return this.databaseManager.inWriteTransaction(conn -> upsertMenuItem(conn, restaurantId, item));
     }
 
-    public void deleteMenuItem(String itemId) {
+    public long deleteMenuItem(String itemId) {
         String sql = "DELETE FROM menu_items WHERE item_id = ?";
-        this.databaseManager.execute(conn -> {
+        return this.databaseManager.inWriteTransaction(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setString(1, itemId);
                 ps.executeUpdate();
@@ -275,28 +321,30 @@ public class SqliteRepository {
     }
 
     public List<Voucher> loadVouchers() {
-        String sql = "SELECT code, discount_amount, expiry_date FROM vouchers ORDER BY rowid";
-        return this.databaseManager.query(conn -> {
-            List<Voucher> vouchers = new ArrayList<>();
-            try (PreparedStatement ps = conn.prepareStatement(sql);
-                 ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    vouchers.add(new Voucher(
-                            rs.getString("code"),
-                            rs.getDouble("discount_amount"),
-                            LocalDate.parse(rs.getString("expiry_date"))
-                    ));
-                }
-            }
-            return vouchers;
-        });
+        return this.databaseManager.query(this::loadVouchers);
     }
 
-    public void saveVoucher(Voucher voucher) {
+    private List<Voucher> loadVouchers(Connection conn) throws SQLException {
+        String sql = "SELECT code, discount_amount, expiry_date FROM vouchers ORDER BY rowid";
+        List<Voucher> vouchers = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                vouchers.add(new Voucher(
+                        rs.getString("code"),
+                        rs.getDouble("discount_amount"),
+                        LocalDate.parse(rs.getString("expiry_date"))
+                ));
+            }
+        }
+        return vouchers;
+    }
+
+    public long saveVoucher(Voucher voucher) {
         String sql = "INSERT INTO vouchers (code, discount_amount, expiry_date) VALUES (?, ?, ?) "
                 + "ON CONFLICT(code) DO UPDATE SET "
                 + "discount_amount = excluded.discount_amount, expiry_date = excluded.expiry_date";
-        this.databaseManager.execute(conn -> {
+        return this.databaseManager.inWriteTransaction(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setString(1, voucher.getCode());
                 ps.setDouble(2, voucher.getDiscountAmount());
@@ -306,14 +354,19 @@ public class SqliteRepository {
         });
     }
 
-    public void deleteVoucher(String code) {
-        this.databaseManager.inTransaction(conn -> {
+    public long deleteVoucher(String code) {
+        return this.databaseManager.inWriteTransaction(conn -> {
             executeUpdate(conn, "UPDATE orders SET voucher_code = NULL WHERE UPPER(voucher_code) = UPPER(?)", code);
             executeUpdate(conn, "DELETE FROM vouchers WHERE UPPER(code) = UPPER(?)", code);
         });
     }
 
     public List<Order> loadOrders(List<User> users, List<Restaurant> restaurants, List<Voucher> vouchers) {
+        return this.databaseManager.query(conn -> loadOrders(conn, users, restaurants, vouchers));
+    }
+
+    private List<Order> loadOrders(Connection conn, List<User> users, List<Restaurant> restaurants,
+                                   List<Voucher> vouchers) throws SQLException {
         Map<String, Customer> customersById = new HashMap<>();
         Map<String, Driver> driversById = new HashMap<>();
         for (User user : users) {
@@ -332,60 +385,58 @@ public class SqliteRepository {
             vouchersByCode.put(voucher.getCode().toUpperCase(), voucher);
         }
 
-        return this.databaseManager.query(conn -> {
-            Map<String, List<OrderItem>> itemsByOrderId = loadOrderItems(conn, restaurantsById);
-            Map<String, Payment> paymentsByOrderId = loadPayments(conn);
-            Map<String, Review> reviewsByOrderId = loadReviews(conn);
+        Map<String, List<OrderItem>> itemsByOrderId = loadOrderItems(conn, restaurantsById);
+        Map<String, Payment> paymentsByOrderId = loadPayments(conn);
+        Map<String, Review> reviewsByOrderId = loadReviews(conn);
 
-            String sql = "SELECT order_id, order_date, customer_id, restaurant_id, "
-                    + "delivery_address, status, voucher_code, discount_amount, driver_id FROM orders ORDER BY rowid";
-            List<Order> orders = new ArrayList<>();
-            try (PreparedStatement ps = conn.prepareStatement(sql);
-                 ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    String orderId = rs.getString("order_id");
-                    Customer customer = customersById.get(rs.getString("customer_id"));
-                    Restaurant restaurant = restaurantsById.get(rs.getString("restaurant_id"));
-                    List<OrderItem> items = itemsByOrderId.get(orderId);
-                    if (customer == null || restaurant == null || items == null || items.isEmpty()) {
-                        continue;
-                    }
-                    String voucherCode = rs.getString("voucher_code");
-                    Voucher voucher = voucherCode == null ? null : vouchersByCode.get(voucherCode.toUpperCase());
-                    double discountAmount = rs.getDouble("discount_amount");
-                    if (discountAmount == 0.0 && voucher != null) {
-                        double subtotal = items.stream().mapToDouble(OrderItem::getSubtotal).sum();
-                        discountAmount = Math.min(voucher.getDiscountAmount(), subtotal);
-                    }
-                    Order order = Order.reconstitute(
-                            orderId,
-                            LocalDateTime.parse(rs.getString("order_date")),
-                            customer,
-                            restaurant,
-                            rs.getString("delivery_address"),
-                            items,
-                            OrderStatus.fromString(rs.getString("status")),
-                            voucher,
-                            discountAmount,
-                            paymentsByOrderId.get(orderId),
-                            reviewsByOrderId.get(orderId)
-                    );
-                    order.setDriver(driversById.get(rs.getString("driver_id")));
-                    orders.add(order);
+        String sql = "SELECT order_id, order_date, customer_id, restaurant_id, "
+                + "delivery_address, status, voucher_code, discount_amount, driver_id FROM orders ORDER BY rowid";
+        List<Order> orders = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                String orderId = rs.getString("order_id");
+                Customer customer = customersById.get(rs.getString("customer_id"));
+                Restaurant restaurant = restaurantsById.get(rs.getString("restaurant_id"));
+                List<OrderItem> items = itemsByOrderId.get(orderId);
+                if (customer == null || restaurant == null || items == null || items.isEmpty()) {
+                    continue;
                 }
+                String voucherCode = rs.getString("voucher_code");
+                Voucher voucher = voucherCode == null ? null : vouchersByCode.get(voucherCode.toUpperCase());
+                double discountAmount = rs.getDouble("discount_amount");
+                if (discountAmount == 0.0 && voucher != null) {
+                    double subtotal = items.stream().mapToDouble(OrderItem::getSubtotal).sum();
+                    discountAmount = Math.min(voucher.getDiscountAmount(), subtotal);
+                }
+                Order order = Order.reconstitute(
+                        orderId,
+                        LocalDateTime.parse(rs.getString("order_date")),
+                        customer,
+                        restaurant,
+                        rs.getString("delivery_address"),
+                        items,
+                        OrderStatus.fromString(rs.getString("status")),
+                        voucher,
+                        discountAmount,
+                        paymentsByOrderId.get(orderId),
+                        reviewsByOrderId.get(orderId)
+                );
+                order.setDriver(driversById.get(rs.getString("driver_id")));
+                orders.add(order);
             }
-            return orders;
-        });
+        }
+        return orders;
     }
 
-    public void insertOrder(Order order) {
+    public long insertOrder(Order order) {
         String orderSql = "INSERT INTO orders (order_id, order_date, customer_id, restaurant_id, "
                 + "delivery_address, status, voucher_code, discount_amount, driver_id) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
         String itemSql = "INSERT INTO order_items (order_id, item_id, item_name, quantity, unit_price) "
                 + "VALUES (?, ?, ?, ?, ?)";
 
-        this.databaseManager.inTransaction(conn -> {
+        return this.databaseManager.inWriteTransaction(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(orderSql)) {
                 ps.setString(1, order.getOrderId());
                 ps.setString(2, order.getOrderDate().toString());
@@ -424,10 +475,10 @@ public class SqliteRepository {
         });
     }
 
-    public void updateOrder(Order order) {
+    public long updateOrder(Order order) {
         String orderSql = "UPDATE orders SET delivery_address = ?, status = ?, voucher_code = ?, "
                 + "discount_amount = ?, driver_id = ? WHERE order_id = ?";
-        this.databaseManager.inTransaction(conn -> {
+        return this.databaseManager.inWriteTransaction(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(orderSql)) {
                 ps.setString(1, order.getDeliveryAddress());
                 ps.setString(2, order.getStatus().name());

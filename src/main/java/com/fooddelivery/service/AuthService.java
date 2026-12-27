@@ -63,6 +63,7 @@ public class AuthService {
             throw new InvalidInputException(validationError);
         }
 
+        this.dataStore.syncFromDatabase();
         String normalizedRoleSpecific = roleSpecificValue == null ? "" : roleSpecificValue.trim();
         User newUser = createUser(
                 role,

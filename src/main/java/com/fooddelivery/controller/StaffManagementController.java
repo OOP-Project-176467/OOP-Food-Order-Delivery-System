@@ -9,11 +9,13 @@ import com.fooddelivery.model.user.Manager;
 import com.fooddelivery.model.user.RestaurantStaff;
 import com.fooddelivery.model.user.User;
 import com.fooddelivery.service.AppSession;
+import com.fooddelivery.service.DataStore;
 import com.fooddelivery.service.MenuService;
 import com.fooddelivery.service.StaffManagementService;
 import com.fooddelivery.util.AlertHelper;
 import com.fooddelivery.util.SceneManager;
 import com.fooddelivery.util.StatusBadge;
+import com.fooddelivery.util.ViewRefresher;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -102,6 +104,49 @@ public class StaffManagementController {
         setupTable();
         setupProvisionForm();
         refreshAll();
+        ViewRefresher.attach(rootPane, this::refreshLiveData);
+    }
+
+    private void refreshLiveData() {
+        if (DataStore.getInstance().syncFromDatabase()) {
+            reloadManagedWorkspace();
+        }
+    }
+
+    private void reloadManagedWorkspace() {
+        DataStore.getInstance().findUserById(this.manager.getUserId())
+                .filter(Manager.class::isInstance)
+                .map(Manager.class::cast)
+                .ifPresent(freshManager -> {
+                    this.manager = freshManager;
+                    AppSession.getInstance().refreshCurrentUser(freshManager);
+                });
+
+        List<Restaurant> managed = menuService.findRestaurantsOf(this.manager);
+        if (managed.isEmpty()) {
+            SceneManager.switchScene(SceneManager.STAFF_VIEW, MainApp.APP_TITLE + " - " + this.manager.getRole());
+            return;
+        }
+        String currentResId = this.restaurant == null ? null : this.restaurant.getRestaurantId();
+        Restaurant matched = managed.get(0);
+        if (currentResId != null) {
+            for (Restaurant candidate : managed) {
+                if (candidate.getRestaurantId().equals(currentResId)) {
+                    matched = candidate;
+                    break;
+                }
+            }
+        }
+        this.restaurant = matched;
+        AppSession.getInstance().setCurrentRestaurant(this.restaurant);
+        updatingRestaurantPicker = true;
+        try {
+            restaurantComboBox.getItems().setAll(managed);
+            restaurantComboBox.setValue(this.restaurant);
+        } finally {
+            updatingRestaurantPicker = false;
+        }
+        refreshAll();
     }
 
     private void setupRestaurantPicker(List<Restaurant> managed) {
@@ -165,6 +210,7 @@ public class StaffManagementController {
 
     private void refreshTeam() {
         RestaurantStaff selected = teamTable.getSelectionModel().getSelectedItem();
+        String selectedUserId = selected == null ? null : selected.getUserId();
         List<RestaurantStaff> all = staffManagementService.getManagedTeam(manager, restaurant, StaffManagementService.FILTER_ALL);
         List<RestaurantStaff> visible = staffManagementService.getManagedTeam(manager, restaurant, roleFilterComboBox.getValue());
         teamMembers.setAll(visible);
@@ -174,8 +220,13 @@ public class StaffManagementController {
         long chefCount = all.stream().filter(m -> User.TYPE_CHEF.equals(m.getUserType())).count();
         teamCountLabel.setText(visible.size() + " shown • " + staffCount + " staff • " + chefCount + " chef(s)");
 
-        if (selected != null && teamMembers.contains(selected)) {
-            teamTable.getSelectionModel().select(selected);
+        if (selectedUserId != null) {
+            for (int i = 0; i < teamMembers.size(); i++) {
+                if (teamMembers.get(i).getUserId().equals(selectedUserId)) {
+                    teamTable.getSelectionModel().select(i);
+                    break;
+                }
+            }
         }
         updateActionButtons();
     }
@@ -320,7 +371,8 @@ public class StaffManagementController {
 
     @FXML
     private void handleRefresh() {
-        refreshAll();
+        DataStore.getInstance().reloadFromDatabase();
+        reloadManagedWorkspace();
     }
 
     @FXML
