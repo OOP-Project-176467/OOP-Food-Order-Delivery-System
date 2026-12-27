@@ -1,17 +1,11 @@
 package com.fooddelivery.controller;
 
 import com.fooddelivery.MainApp;
-import com.fooddelivery.exception.InvalidInputException;
 import com.fooddelivery.exception.InvalidOperationException;
-import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.Admin;
-import com.fooddelivery.model.user.Customer;
-import com.fooddelivery.model.user.Driver;
-import com.fooddelivery.model.user.RestaurantStaff;
 import com.fooddelivery.model.user.User;
 import com.fooddelivery.service.AdminService;
 import com.fooddelivery.service.AppSession;
-import com.fooddelivery.service.DataStore;
 import com.fooddelivery.util.AlertHelper;
 import com.fooddelivery.util.SceneManager;
 import com.fooddelivery.util.StatusBadge;
@@ -27,18 +21,12 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 
 import java.util.List;
-import java.util.Locale;
-import java.util.stream.Collectors;
+import java.util.Objects;
 
 /**
- * Controller for AdminView.fxml: managing user accounts (lock/unlock/delete) and restaurants (add/delete).
+ * Controller for AdminView.fxml: manages user accounts (search, filter, lock/unlock, delete).
  */
 public class AdminController {
-    static final String ROLE_ALL = "All roles";
-    static final String ROLE_CUSTOMER = "Customers";
-    static final String ROLE_STAFF = "Restaurant staff";
-    static final String ROLE_DRIVER = "Drivers";
-    static final String ROLE_ADMIN = "Admins";
     static final String STATUS_ACTIVE = "ACTIVE";
     static final String STATUS_LOCKED = "LOCKED";
 
@@ -59,21 +47,8 @@ public class AdminController {
     @FXML private Button lockUserButton;
     @FXML private Button deleteUserButton;
 
-    @FXML private Label restaurantCountLabel;
-    @FXML private TableView<Restaurant> restaurantsTable;
-    @FXML private TableColumn<Restaurant, String> restaurantIdColumn;
-    @FXML private TableColumn<Restaurant, String> restaurantNameColumn;
-    @FXML private TableColumn<Restaurant, String> restaurantAddressColumn;
-    @FXML private TableColumn<Restaurant, String> restaurantRatingColumn;
-    @FXML private TableColumn<Restaurant, String> restaurantItemsColumn;
-    @FXML private TableColumn<Restaurant, String> restaurantOrdersColumn;
-    @FXML private Button deleteRestaurantButton;
-    @FXML private TextField restaurantNameField;
-    @FXML private TextField restaurantAddressField;
-
     private final AdminService adminService = new AdminService();
     private final ObservableList<User> users = FXCollections.observableArrayList();
-    private final ObservableList<Restaurant> restaurants = FXCollections.observableArrayList();
     private Admin admin;
 
     @FXML
@@ -87,23 +62,28 @@ public class AdminController {
         admin = (Admin) user;
         welcomeLabel.setText("Administrator • " + admin.getUserName());
 
-        setupUsersTab();
-        setupRestaurantsTab();
-        refreshAll();
+        setupUsersTable();
+        refreshUsers();
     }
 
-    // ------------------------------------------------------------------ users
-
-    private void setupUsersTab() {
-        roleFilterComboBox.getItems().setAll(ROLE_ALL, ROLE_CUSTOMER, ROLE_STAFF, ROLE_DRIVER, ROLE_ADMIN);
-        roleFilterComboBox.setValue(ROLE_ALL);
+    private void setupUsersTable() {
+        roleFilterComboBox.getItems().setAll(
+                AdminService.ROLE_ALL,
+                AdminService.ROLE_CUSTOMER,
+                AdminService.ROLE_MANAGER,
+                AdminService.ROLE_STAFF,
+                AdminService.ROLE_CHEF,
+                AdminService.ROLE_DRIVER,
+                AdminService.ROLE_ADMIN
+        );
+        roleFilterComboBox.setValue(AdminService.ROLE_ALL);
         roleFilterComboBox.valueProperty().addListener((obs, oldValue, newValue) -> refreshUsers());
         userSearchField.textProperty().addListener((obs, oldValue, newValue) -> refreshUsers());
 
-        usersTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        usersTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         userIdColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getUserId()));
         usernameColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getUserName()
-                + (c.getValue() == admin ? " (you)" : "")));
+                + (Objects.equals(c.getValue(), admin) ? " (you)" : "")));
         roleColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getRole()));
         emailColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getEmail()));
         phoneColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getPhone()));
@@ -117,51 +97,25 @@ public class AdminController {
 
     private void refreshUsers() {
         User selected = usersTable.getSelectionModel().getSelectedItem();
-        List<User> all = DataStore.getInstance().getUsers();
-        List<User> visible = all.stream()
-                .filter(u -> matchesRole(u, roleFilterComboBox.getValue()))
-                .filter(u -> matchesSearch(u, userSearchField.getText()))
-                .collect(Collectors.toList());
+        List<User> all = adminService.getAllUsers();
+        List<User> visible = adminService.filterUsers(roleFilterComboBox.getValue(), userSearchField.getText());
         users.setAll(visible);
         usersTable.refresh();
+
         long locked = all.stream().filter(User::isLocked).count();
+        long active = all.size() - locked;
         userCountLabel.setText(visible.size() + " shown • " + all.size() + " total • " + locked + " locked");
+        summaryChip.setText(all.size() + " users • " + active + " active • " + locked + " locked");
+
         if (selected != null && users.contains(selected)) {
             usersTable.getSelectionModel().select(selected);
         }
         updateUserButtons();
     }
 
-    static boolean matchesRole(User user, String roleFilter) {
-        if (roleFilter == null || ROLE_ALL.equals(roleFilter)) {
-            return true;
-        }
-        switch (roleFilter) {
-            case ROLE_CUSTOMER:
-                return user instanceof Customer;
-            case ROLE_STAFF:
-                return user instanceof RestaurantStaff;
-            case ROLE_DRIVER:
-                return user instanceof Driver;
-            case ROLE_ADMIN:
-                return user instanceof Admin;
-            default:
-                return true;
-        }
-    }
-
-    static boolean matchesSearch(User user, String keyword) {
-        if (keyword == null || keyword.isBlank()) {
-            return true;
-        }
-        String key = keyword.trim().toLowerCase(Locale.ROOT);
-        return user.getUserName().toLowerCase(Locale.ROOT).contains(key)
-                || (user.getEmail() != null && user.getEmail().toLowerCase(Locale.ROOT).contains(key));
-    }
-
     private void updateUserButtons() {
         User selected = usersTable.getSelectionModel().getSelectedItem();
-        boolean manageable = selected != null && selected != admin && !(selected instanceof Admin);
+        boolean manageable = adminService.canManageUser(admin, selected);
         lockUserButton.setDisable(!manageable);
         deleteUserButton.setDisable(!manageable);
         lockUserButton.setText(selected != null && selected.isLocked() ? "Unlock Account" : "Lock Account");
@@ -210,85 +164,12 @@ public class AdminController {
         } catch (InvalidOperationException e) {
             AlertHelper.showError("Cannot Delete Account", e.getMessage());
         }
-        refreshAll();
-    }
-
-    // ------------------------------------------------------------------ restaurants
-
-    private void setupRestaurantsTab() {
-        restaurantsTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
-        restaurantIdColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getRestaurantId()));
-        restaurantNameColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getName()));
-        restaurantAddressColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getAddress()));
-        restaurantRatingColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(
-                String.format(Locale.US, "★ %.1f", c.getValue().getRating())));
-        restaurantItemsColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(
-                String.valueOf(c.getValue().getMenu().getItems().size())));
-        restaurantOrdersColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(
-                String.valueOf(DataStore.getInstance().findOrdersByRestaurant(c.getValue()).size())));
-
-        restaurantsTable.setItems(restaurants);
-        restaurantsTable.getSelectionModel().selectedItemProperty().addListener((obs, oldValue, newValue) ->
-                deleteRestaurantButton.setDisable(newValue == null));
-    }
-
-    private void refreshRestaurants() {
-        Restaurant selected = restaurantsTable.getSelectionModel().getSelectedItem();
-        restaurants.setAll(DataStore.getInstance().getRestaurants());
-        restaurantsTable.refresh();
-        restaurantCountLabel.setText(restaurants.size() + " restaurant(s)");
-        if (selected != null && restaurants.contains(selected)) {
-            restaurantsTable.getSelectionModel().select(selected);
-        }
-        deleteRestaurantButton.setDisable(restaurantsTable.getSelectionModel().getSelectedItem() == null);
-    }
-
-    @FXML
-    private void handleAddRestaurant() {
-        try {
-            Restaurant restaurant = adminService.addRestaurant(restaurantNameField.getText(), restaurantAddressField.getText());
-            restaurantNameField.clear();
-            restaurantAddressField.clear();
-            refreshAll();
-            restaurantsTable.getSelectionModel().select(restaurant);
-            AlertHelper.showSuccess("Restaurant Added", "\"" + restaurant.getName() + "\" (" + restaurant.getRestaurantId()
-                    + ") has been added. Its staff can now manage the menu.");
-        } catch (InvalidInputException e) {
-            AlertHelper.showWarning("Invalid Restaurant", e.getMessage());
-        }
-    }
-
-    @FXML
-    private void handleDeleteRestaurant() {
-        Restaurant selected = restaurantsTable.getSelectionModel().getSelectedItem();
-        if (selected == null) {
-            AlertHelper.showWarning("No Restaurant Selected", "Please select a restaurant.");
-            return;
-        }
-        if (!AlertHelper.showConfirmation("Delete Restaurant",
-                "Delete \"" + selected.getName() + "\" and its menu? Staff linked to it will be unlinked.")) {
-            return;
-        }
-        try {
-            adminService.deleteRestaurant(selected);
-        } catch (InvalidOperationException e) {
-            AlertHelper.showError("Cannot Delete Restaurant", e.getMessage());
-        }
-        refreshAll();
-    }
-
-    // ------------------------------------------------------------------ navigation
-
-    private void refreshAll() {
         refreshUsers();
-        refreshRestaurants();
-        summaryChip.setText(DataStore.getInstance().getUsers().size() + " users • "
-                + DataStore.getInstance().getRestaurants().size() + " restaurants");
     }
 
     @FXML
     private void handleRefresh() {
-        refreshAll();
+        refreshUsers();
     }
 
     @FXML

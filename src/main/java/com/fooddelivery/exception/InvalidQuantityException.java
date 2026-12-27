@@ -1,6 +1,6 @@
 package com.fooddelivery.exception;
 
-public class InvalidQuantityException extends FoodDelieryException {
+public class InvalidQuantityException extends FoodDeliveryException {
     public InvalidQuantityException() {
         super("The quantity of meals must be greater than zero");
     }

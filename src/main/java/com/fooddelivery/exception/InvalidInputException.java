@@ -1,6 +1,6 @@
 package com.fooddelivery.exception;
 
-public class InvalidInputException extends FoodDelieryException {
+public class InvalidInputException extends FoodDeliveryException {
     public InvalidInputException() {
         super("Invalid input data!");
     }

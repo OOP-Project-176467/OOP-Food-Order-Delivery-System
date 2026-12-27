@@ -3,13 +3,13 @@ package com.fooddelivery.controller;
 import com.fooddelivery.MainApp;
 import com.fooddelivery.model.order.Order;
 import com.fooddelivery.model.order.OrderItem;
+import com.fooddelivery.model.order.OrderStatus;
 import com.fooddelivery.model.payment.Payment;
 import com.fooddelivery.model.payment.Review;
 import com.fooddelivery.model.user.Customer;
 import com.fooddelivery.model.user.Driver;
 import com.fooddelivery.model.user.User;
 import com.fooddelivery.service.AppSession;
-import com.fooddelivery.service.DataStore;
 import com.fooddelivery.service.OrderService;
 import com.fooddelivery.util.AlertHelper;
 import com.fooddelivery.util.FormatUtil;
@@ -31,7 +31,6 @@ import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -39,10 +38,9 @@ import java.util.stream.Collectors;
  * Controller for OrderTrackingView.fxml: the customer's order list with live status updates and reviews.
  */
 public class OrderTrackingController {
-    static final int MAX_COMMENT_LENGTH = 500;
-    static final String[] PROGRESS_STEPS = {
-            Order.STATUS_PENDING, Order.STATUS_PREPARING, Order.STATUS_READY,
-            Order.STATUS_DELIVERING, Order.STATUS_DELIVERED
+    static final OrderStatus[] PROGRESS_STEPS = {
+            OrderStatus.PENDING, OrderStatus.PREPARING, OrderStatus.WAITING_FOR_DRIVER,
+            OrderStatus.DELIVERING, OrderStatus.DELIVERED
     };
 
     @FXML private BorderPane rootPane;
@@ -107,12 +105,12 @@ public class OrderTrackingController {
     }
 
     private void setupTable() {
-        ordersTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        ordersTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         orderIdColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getOrderId()));
         restaurantColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getRestaurant().getName()));
         dateColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(FormatUtil.formatShortDateTime(c.getValue().getOrderDate())));
         totalColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(FormatUtil.formatCurrency(c.getValue().getTotalAmount())));
-        statusColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getStatus()));
+        statusColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getStatus().name()));
         statusColumn.setCellFactory(column -> new StatusBadge.Cell<>());
     }
 
@@ -142,9 +140,7 @@ public class OrderTrackingController {
     /** Reloads the customer's orders, keeping the current selection. Called by the auto-refresh timer too. */
     private void refresh() {
         Order selected = ordersTable.getSelectionModel().getSelectedItem();
-        List<Order> latest = DataStore.getInstance().findOrdersByCustomer(customer).stream()
-                .sorted(Comparator.comparing(Order::getOrderDate).reversed())
-                .collect(Collectors.toList());
+        List<Order> latest = orderService.getCustomerOrders(customer);
         orders.setAll(latest);
         ordersTable.refresh();
         long active = latest.stream().filter(Order::isActive).count();
@@ -173,7 +169,7 @@ public class OrderTrackingController {
         Driver driver = order.getDriver();
         detailDriverLabel.setText(driver == null
                 ? "Not assigned yet"
-                : driver.getUserName() + " • " + driver.getVehicleNumer() + " • " + driver.getPhone());
+                : driver.getUserName() + " • " + driver.getVehicleNumber() + " • " + driver.getPhone());
         detailPaymentLabel.setText(describePayment(order.getPayment()));
         detailItemsList.getItems().setAll(order.getItems().stream()
                 .map(OrderTrackingController::describeItem)
@@ -185,12 +181,12 @@ public class OrderTrackingController {
 
     private void showReviewSection(Order order) {
         Review review = order.getReview();
-        boolean canReview = Order.STATUS_DELIVERED.equals(order.getStatus()) && review == null;
+        boolean canReview = order.getStatus() == OrderStatus.DELIVERED && review == null;
 
         if (review != null) {
             reviewHintLabel.setText("You rated this order " + "★".repeat(review.getRating())
                     + (review.getComment().isEmpty() ? "" : "\n\"" + review.getComment() + "\""));
-        } else if (Order.STATUS_CANCELLED.equals(order.getStatus())) {
+        } else if (order.getStatus() == OrderStatus.CANCELLED) {
             reviewHintLabel.setText("This order was cancelled.");
         } else if (!canReview) {
             reviewHintLabel.setText("You can leave a review once the order has been delivered.");
@@ -208,9 +204,9 @@ public class OrderTrackingController {
         }
     }
 
-    private void buildProgress(String status) {
+    private void buildProgress(OrderStatus status) {
         progressBox.getChildren().clear();
-        if (Order.STATUS_CANCELLED.equals(status)) {
+        if (status == OrderStatus.CANCELLED) {
             Label cancelled = new Label("Order cancelled by the restaurant");
             cancelled.getStyleClass().addAll("progress-step", "status-cancelled");
             progressBox.getChildren().add(cancelled);
@@ -234,13 +230,16 @@ public class OrderTrackingController {
         }
     }
 
-    /** Position of a status on the progress tracker; CONFIRMED (paid) still counts as "Placed". */
-    static int progressIndex(String status) {
-        if (Order.STATUS_CONFIRMED.equals(status)) {
+    /** Position of a status on the progress tracker; CONFIRMED counts as "Placed" and COOKED as "Preparing". */
+    static int progressIndex(OrderStatus status) {
+        if (status == OrderStatus.CONFIRMED) {
             return 0;
         }
+        if (status == OrderStatus.COOKED) {
+            return 1;
+        }
         for (int i = 0; i < PROGRESS_STEPS.length; i++) {
-            if (PROGRESS_STEPS[i].equals(status)) {
+            if (PROGRESS_STEPS[i] == status) {
                 return i;
             }
         }
@@ -254,7 +253,7 @@ public class OrderTrackingController {
             AlertHelper.showWarning("No Order Selected", "Please select an order to review.");
             return;
         }
-        String validationError = validateReviewInput(selectedRating, reviewCommentArea.getText());
+        String validationError = OrderService.validateReviewInput(selectedRating, reviewCommentArea.getText());
         if (validationError != null) {
             AlertHelper.showWarning("Invalid Review", validationError);
             return;
@@ -268,16 +267,6 @@ public class OrderTrackingController {
         }
         AlertHelper.showSuccess("Thank You!", "Your review for " + order.getOrderId() + " has been submitted.");
         refresh();
-    }
-
-    static String validateReviewInput(int rating, String comment) {
-        if (rating < 1 || rating > 5) {
-            return "Please choose a rating from 1 to 5 stars.";
-        }
-        if (comment != null && comment.trim().length() > MAX_COMMENT_LENGTH) {
-            return "Comment must be at most " + MAX_COMMENT_LENGTH + " characters.";
-        }
-        return null;
     }
 
     @FXML

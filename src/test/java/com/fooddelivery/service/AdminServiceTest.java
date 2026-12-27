@@ -1,13 +1,15 @@
 package com.fooddelivery.service;
 
 import com.fooddelivery.exception.AuthenticationException;
-import com.fooddelivery.exception.InvalidInputException;
 import com.fooddelivery.exception.InvalidOperationException;
 import com.fooddelivery.model.order.Cart;
 import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.Admin;
+import com.fooddelivery.model.user.Chef;
 import com.fooddelivery.model.user.Customer;
-import com.fooddelivery.model.user.RestaurantStaff;
+import com.fooddelivery.model.user.Driver;
+import com.fooddelivery.model.user.Manager;
+import com.fooddelivery.model.user.Staff;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -60,7 +62,7 @@ class AdminServiceTest {
 
     @Test
     void testDeleteUser_OtherAdmin_ShouldThrowInvalidOperation() throws Exception {
-        Admin other = new Admin("admin2", "hash", "a2@x.com", "0901000011", 1);
+        Admin other = new Admin("admin2", "hash", "a2@x.com", "0901000011");
         dataStore.registerUser(other);
 
         assertThrows(InvalidOperationException.class, () -> adminService.deleteUser(admin, other));
@@ -79,43 +81,32 @@ class AdminServiceTest {
     }
 
     @Test
-    void testAddRestaurant_ValidInput_ShouldGetNextId() throws Exception {
-        Restaurant restaurant = adminService.addRestaurant(" Com Tam ", " 5 Giai Phong ");
+    void testMatchesRoleAndSearch_Users_ShouldFilterCorrectly() throws Exception {
+        Driver driver = (Driver) dataStore.authenticate("driver", DataStore.DEFAULT_PASSWORD);
+        Manager manager = (Manager) dataStore.authenticate("manager", DataStore.DEFAULT_PASSWORD);
+        Restaurant res1 = dataStore.findRestaurantById("RES_1").orElseThrow();
+        StaffManagementService staffMgmt = new StaffManagementService(dataStore);
+        Staff staff = staffMgmt.createStaffAccount(manager, res1, "", "");
+        Chef chef = staffMgmt.createChefAccount(manager, res1, "", "");
 
-        assertEquals("RES_3", restaurant.getRestaurantId());
-        assertEquals("Com Tam", restaurant.getName());
-        assertTrue(dataStore.getRestaurants().contains(restaurant));
-    }
+        assertTrue(AdminService.matchesRole(driver, AdminService.ROLE_DRIVER));
+        assertTrue(AdminService.matchesRole(manager, AdminService.ROLE_MANAGER));
+        assertTrue(AdminService.matchesRole(staff, AdminService.ROLE_STAFF));
+        assertTrue(AdminService.matchesRole(chef, AdminService.ROLE_CHEF));
+        assertFalse(AdminService.matchesRole(staff, AdminService.ROLE_MANAGER));
+        assertFalse(AdminService.matchesRole(customer, AdminService.ROLE_DRIVER));
+        assertTrue(AdminService.matchesRole(admin, AdminService.ROLE_ALL));
 
-    @Test
-    void testAddRestaurant_BlankName_ShouldThrowInvalidInput() {
-        assertThrows(InvalidInputException.class, () -> adminService.addRestaurant(" ", "Address"));
-    }
+        assertTrue(AdminService.matchesSearch(customer, " CUST "));
+        assertTrue(AdminService.matchesSearch(driver, "driver@fooddelivery"));
+        assertFalse(AdminService.matchesSearch(customer, "driver"));
+        assertTrue(AdminService.matchesSearch(customer, ""));
 
-    @Test
-    void testAddRestaurant_DuplicateName_ShouldThrowInvalidInput() {
-        assertThrows(InvalidInputException.class, () -> adminService.addRestaurant("pho ha noi", "Address"));
-    }
-
-    @Test
-    void testDeleteRestaurant_NoActiveOrders_ShouldRemoveAndUnlinkStaff() throws Exception {
-        Restaurant restaurant = dataStore.findRestaurantById("RES_1").orElseThrow();
-        RestaurantStaff staff = (RestaurantStaff) dataStore.authenticate("staff", DataStore.DEFAULT_PASSWORD);
-
-        adminService.deleteRestaurant(restaurant);
-
-        assertTrue(dataStore.findRestaurantById("RES_1").isEmpty());
-        assertFalse(staff.hasRestaurant());
-    }
-
-    @Test
-    void testDeleteRestaurant_WithActiveOrder_ShouldThrowInvalidOperation() throws Exception {
-        Restaurant restaurant = dataStore.findRestaurantById("RES_1").orElseThrow();
-        Cart cart = new Cart();
-        cart.addItem(restaurant.getMenu().findItem("ITEM_1"), 1);
-        new OrderService(dataStore).placeOrder(customer, restaurant, cart, null);
-
-        assertThrows(InvalidOperationException.class, () -> adminService.deleteRestaurant(restaurant));
-        assertTrue(dataStore.getRestaurants().contains(restaurant));
+        assertEquals(1, adminService.filterUsers(AdminService.ROLE_DRIVER, "driver").size());
+        assertEquals(1, adminService.filterUsers(AdminService.ROLE_MANAGER, "").size());
+        assertEquals(1, adminService.filterUsers(AdminService.ROLE_STAFF, "").size());
+        assertEquals(1, adminService.filterUsers(AdminService.ROLE_CHEF, "").size());
+        assertTrue(adminService.canManageUser(admin, customer));
+        assertFalse(adminService.canManageUser(admin, admin));
     }
 }

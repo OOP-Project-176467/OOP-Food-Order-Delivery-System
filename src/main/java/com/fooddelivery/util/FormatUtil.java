@@ -29,6 +29,11 @@ public final class FormatUtil {
         return dateTime == null ? "" : SHORT_DATE_TIME_FORMAT.format(dateTime);
     }
 
+    /** Turns an enum status such as {@code OrderStatus.DELIVERING} into {@code Delivering}. */
+    public static String formatStatus(Enum<?> status) {
+        return status == null ? "" : formatStatus(status.name());
+    }
+
     /** Turns an order status constant such as {@code DELIVERING} into {@code Delivering}. */
     public static String formatStatus(String status) {
         if (status == null || status.isEmpty()) {

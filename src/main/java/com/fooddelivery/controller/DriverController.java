@@ -3,11 +3,10 @@ package com.fooddelivery.controller;
 import com.fooddelivery.MainApp;
 import com.fooddelivery.exception.InvalidOperationException;
 import com.fooddelivery.model.order.Order;
-import com.fooddelivery.model.payment.Payment;
+import com.fooddelivery.model.payment.PaymentStatus;
 import com.fooddelivery.model.user.Driver;
 import com.fooddelivery.model.user.User;
 import com.fooddelivery.service.AppSession;
-import com.fooddelivery.service.DataStore;
 import com.fooddelivery.service.OrderService;
 import com.fooddelivery.util.AlertHelper;
 import com.fooddelivery.util.FormatUtil;
@@ -20,6 +19,7 @@ import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
@@ -27,12 +27,12 @@ import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.VBox;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * Controller for DriverView.fxml: availability toggle, picking up ready orders and completing deliveries.
+ * Controller for DriverView.fxml: availability toggle, picking up up to 5 concurrent orders,
+ * and completing deliveries individually.
  */
 public class DriverController {
     @FXML private BorderPane rootPane;
@@ -53,7 +53,9 @@ public class DriverController {
     @FXML private TableColumn<Order, String> historyCustomerColumn;
     @FXML private TableColumn<Order, String> historyStatusColumn;
 
+    @FXML private Label activeDeliveryCountLabel;
     @FXML private Label noDeliveryLabel;
+    @FXML private ListView<Order> activeDeliveriesList;
     @FXML private VBox deliveryBox;
     @FXML private Label deliveryOrderIdLabel;
     @FXML private Label deliveryStatusLabel;
@@ -66,6 +68,7 @@ public class DriverController {
 
     private final OrderService orderService = new OrderService();
     private final ObservableList<Order> waitingOrders = FXCollections.observableArrayList();
+    private final ObservableList<Order> activeDeliveries = FXCollections.observableArrayList();
     private final ObservableList<Order> historyOrders = FXCollections.observableArrayList();
     private Driver driver;
 
@@ -78,19 +81,24 @@ public class DriverController {
             return;
         }
         driver = (Driver) user;
-        welcomeLabel.setText("Driver " + driver.getUserName() + " • " + driver.getVehicleNumer());
+        welcomeLabel.setText("Driver " + driver.getUserName() + " • " + driver.getVehicleNumber());
 
         setupTables();
         waitingTable.setItems(waitingOrders);
         historyTable.setItems(historyOrders);
         waitingTable.getSelectionModel().selectedItemProperty().addListener((obs, oldOrder, newOrder) -> updateButtons());
 
+        activeDeliveriesList.setItems(activeDeliveries);
+        activeDeliveriesList.setCellFactory(list -> new ActiveDeliveryCell());
+        activeDeliveriesList.getSelectionModel().selectedItemProperty()
+                .addListener((obs, oldOrder, newOrder) -> showSelectedDelivery(newOrder));
+
         refresh();
         ViewRefresher.attach(rootPane, this::refresh);
     }
 
     private void setupTables() {
-        waitingTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        waitingTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         waitingIdColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getOrderId()));
         waitingPickupColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(
                 c.getValue().getRestaurant().getName() + " — " + c.getValue().getRestaurant().getAddress()));
@@ -98,38 +106,56 @@ public class DriverController {
         waitingTotalColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(
                 FormatUtil.formatCurrency(c.getValue().getTotalAmount())));
 
-        historyTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        historyTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         historyIdColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getOrderId()));
         historyRestaurantColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getRestaurant().getName()));
         historyCustomerColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getCustomer().getUserName()));
-        historyStatusColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getStatus()));
+        historyStatusColumn.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getStatus().name()));
         historyStatusColumn.setCellFactory(column -> new StatusBadge.Cell<>());
     }
 
-    /** Reloads all lists from the DataStore; also called every few seconds by the auto-refresh timer. */
+    /** Reloads all lists from OrderService; also called every few seconds by the auto-refresh timer. */
     private void refresh() {
-        Order selected = waitingTable.getSelectionModel().getSelectedItem();
-        waitingOrders.setAll(DataStore.getInstance().findOrdersWaitingForDriver());
-        if (selected != null && waitingOrders.contains(selected)) {
-            waitingTable.getSelectionModel().select(selected);
+        Order selectedWaiting = waitingTable.getSelectionModel().getSelectedItem();
+        waitingOrders.setAll(orderService.getWaitingOrdersForDriver());
+        if (selectedWaiting != null && waitingOrders.contains(selectedWaiting)) {
+            waitingTable.getSelectionModel().select(selectedWaiting);
         }
         waitingCountLabel.setText(waitingOrders.size() + " order(s) waiting");
 
-        List<Order> history = DataStore.getInstance().findOrdersByDriver(driver).stream()
-                .sorted(Comparator.comparing(Order::getOrderDate).reversed())
-                .collect(Collectors.toList());
+        List<Order> history = orderService.getDriverHistory(driver);
         historyOrders.setAll(history);
         historyTable.refresh();
 
-        showCurrentDelivery(orderService.getCurrentDelivery(driver));
+        Order selectedActive = activeDeliveriesList.getSelectionModel().getSelectedItem();
+        List<Order> current = orderService.getCurrentDeliveries(driver);
+        activeDeliveries.setAll(current);
+        activeDeliveriesList.refresh();
+
+        boolean hasActive = !activeDeliveries.isEmpty();
+        activeDeliveryCountLabel.setText(activeDeliveries.size() + " / " + OrderService.MAX_ACTIVE_DELIVERIES + " active");
+        noDeliveryLabel.setVisible(!hasActive);
+        noDeliveryLabel.setManaged(!hasActive);
+        activeDeliveriesList.setVisible(hasActive);
+        activeDeliveriesList.setManaged(hasActive);
+
+        if (hasActive) {
+            if (selectedActive != null && activeDeliveries.contains(selectedActive)) {
+                activeDeliveriesList.getSelectionModel().select(selectedActive);
+            } else {
+                activeDeliveriesList.getSelectionModel().selectFirst();
+            }
+            showSelectedDelivery(activeDeliveriesList.getSelectionModel().getSelectedItem());
+        } else {
+            showSelectedDelivery(null);
+        }
+
         updateAvailabilityToggle();
         updateButtons();
     }
 
-    private void showCurrentDelivery(Order order) {
+    private void showSelectedDelivery(Order order) {
         boolean delivering = order != null;
-        noDeliveryLabel.setVisible(!delivering);
-        noDeliveryLabel.setManaged(!delivering);
         deliveryBox.setVisible(delivering);
         deliveryBox.setManaged(delivering);
         if (!delivering) {
@@ -141,7 +167,7 @@ public class DriverController {
         deliveryCustomerLabel.setText(order.getCustomer().getUserName() + " • " + order.getCustomer().getPhone());
         deliveryAddressLabel.setText(order.getDeliveryAddress());
         boolean paid = order.getPayment() != null
-                && Payment.STATUS_COMPLETED.equals(order.getPayment().getStatus());
+                && order.getPayment().getStatus() == PaymentStatus.COMPLETED;
         deliveryCollectLabel.setText(paid
                 ? "Already paid online"
                 : FormatUtil.formatCurrency(order.getTotalAmount()) + " (cash)");
@@ -151,15 +177,21 @@ public class DriverController {
     }
 
     private void updateAvailabilityToggle() {
-        boolean busy = orderService.getCurrentDelivery(driver) != null;
-        availabilityToggle.setSelected(driver.getAvailable());
-        availabilityToggle.setText(busy ? "Busy — delivering" : (driver.getAvailable() ? "Available" : "Offline"));
+        int activeCount = activeDeliveries.size();
+        boolean full = activeCount >= OrderService.MAX_ACTIVE_DELIVERIES;
+        availabilityToggle.setSelected(driver.isAvailable());
+        if (full) {
+            availabilityToggle.setText("Full (" + activeCount + "/" + OrderService.MAX_ACTIVE_DELIVERIES + ")");
+        } else {
+            String suffix = activeCount > 0 ? " (" + activeCount + "/" + OrderService.MAX_ACTIVE_DELIVERIES + ")" : "";
+            availabilityToggle.setText((driver.isAvailable() ? "Available" : "Offline") + suffix);
+        }
     }
 
     private void updateButtons() {
-        boolean busy = orderService.getCurrentDelivery(driver) != null;
-        acceptButton.setDisable(busy || waitingTable.getSelectionModel().getSelectedItem() == null);
-        availabilityToggle.setDisable(busy);
+        boolean full = activeDeliveries.size() >= OrderService.MAX_ACTIVE_DELIVERIES;
+        acceptButton.setDisable(full || waitingTable.getSelectionModel().getSelectedItem() == null);
+        availabilityToggle.setDisable(full);
     }
 
     @FXML
@@ -180,7 +212,13 @@ public class DriverController {
             AlertHelper.showWarning("No Order Selected", "Please select an order to deliver.");
             return;
         }
-        if (!driver.getAvailable()) {
+        if (activeDeliveries.size() >= OrderService.MAX_ACTIVE_DELIVERIES) {
+            AlertHelper.showWarning("Delivery Limit Reached",
+                    "You can deliver at most " + OrderService.MAX_ACTIVE_DELIVERIES + " orders at the same time.");
+            refresh();
+            return;
+        }
+        if (!driver.isAvailable()) {
             boolean goOnline = AlertHelper.showConfirmation("You Are Offline",
                     "You must be available to accept orders. Go online and accept " + order.getOrderId() + "?");
             if (!goOnline) {
@@ -202,13 +240,16 @@ public class DriverController {
             AlertHelper.showError("Cannot Accept Order", e.getMessage());
         }
         refresh();
+        if (activeDeliveries.contains(order)) {
+            activeDeliveriesList.getSelectionModel().select(order);
+        }
     }
 
     @FXML
     private void handleCompleteDelivery() {
-        Order order = orderService.getCurrentDelivery(driver);
+        Order order = activeDeliveriesList.getSelectionModel().getSelectedItem();
         if (order == null) {
-            AlertHelper.showWarning("No Delivery", "You are not delivering any order.");
+            AlertHelper.showWarning("No Delivery Selected", "Please select an active delivery to complete.");
             refresh();
             return;
         }
@@ -218,7 +259,7 @@ public class DriverController {
         }
         try {
             orderService.completeDelivery(driver, order);
-            AlertHelper.showSuccess("Delivery Completed", order.getOrderId() + " has been delivered. You are available again.");
+            AlertHelper.showSuccess("Delivery Completed", order.getOrderId() + " has been delivered.");
         } catch (InvalidOperationException e) {
             AlertHelper.showError("Cannot Complete Delivery", e.getMessage());
         }
@@ -234,5 +275,17 @@ public class DriverController {
     private void handleLogout() {
         AppSession.getInstance().logout();
         SceneManager.switchScene(SceneManager.AUTH_VIEW, MainApp.APP_TITLE + " - Sign In");
+    }
+
+    private static class ActiveDeliveryCell extends ListCell<Order> {
+        @Override
+        protected void updateItem(Order item, boolean empty) {
+            super.updateItem(item, empty);
+            if (empty || item == null) {
+                setText(null);
+            } else {
+                setText(item.getOrderId() + " • " + item.getRestaurant().getName() + " → " + item.getDeliveryAddress());
+            }
+        }
     }
 }

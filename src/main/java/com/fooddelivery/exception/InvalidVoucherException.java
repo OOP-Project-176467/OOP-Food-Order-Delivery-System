@@ -1,6 +1,6 @@
 package com.fooddelivery.exception;
 
-public class InvalidVoucherException extends FoodDelieryException {
+public class InvalidVoucherException extends FoodDeliveryException {
     public InvalidVoucherException() {
         super("Invalid or expired voucher!");
     }
