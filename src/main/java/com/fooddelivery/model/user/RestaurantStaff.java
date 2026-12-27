@@ -59,6 +59,10 @@ public abstract class RestaurantStaff extends User {
         return false;
     }
 
+    public boolean canViewReviews() {
+        return false;
+    }
+
     /** Returns true if this user works at or manages the given restaurant. */
     public boolean belongsToRestaurant(Restaurant restaurant) {
         return restaurant != null

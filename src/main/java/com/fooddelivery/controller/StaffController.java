@@ -7,6 +7,7 @@ import com.fooddelivery.exception.ItemNotFoundException;
 import com.fooddelivery.model.order.Order;
 import com.fooddelivery.model.order.OrderStatus;
 import com.fooddelivery.model.payment.Payment;
+import com.fooddelivery.model.payment.Review;
 import com.fooddelivery.model.restaurant.MenuChangeRequest;
 import com.fooddelivery.model.restaurant.MenuItem;
 import com.fooddelivery.model.restaurant.Restaurant;
@@ -39,10 +40,15 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import java.text.DecimalFormat;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 /**
@@ -54,6 +60,8 @@ import java.util.stream.Collectors;
 public class StaffController {
     static final String STATUS_AVAILABLE = "AVAILABLE";
     static final String STATUS_SOLD_OUT = "SOLD_OUT";
+    private static final DateTimeFormatter REVIEW_DATE_FORMAT =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     @FXML private BorderPane rootPane;
     @FXML private Label welcomeLabel;
@@ -71,6 +79,7 @@ public class StaffController {
     @FXML private Tab ordersTab;
     @FXML private Tab menuTab;
     @FXML private Tab menuRequestsTab;
+    @FXML private Tab reviewsTab;
 
     @FXML private Label ordersSectionTitleLabel;
     @FXML private Label orderCountLabel;
@@ -142,11 +151,27 @@ public class StaffController {
     @FXML private Button approveRequestButton;
     @FXML private Button rejectRequestButton;
 
+    @FXML private Label reviewsSummaryLabel;
+    @FXML private Label restaurantRatingBadge;
+    @FXML private ComboBox<String> reviewRatingFilterComboBox;
+    @FXML private ListView<Order> reviewsListView;
+    @FXML private Label noReviewSelectedLabel;
+    @FXML private VBox reviewDetailsBox;
+    @FXML private Label detailReviewOrderIdLabel;
+    @FXML private Label detailReviewRatingBadge;
+    @FXML private Label detailReviewCustomerLabel;
+    @FXML private Label detailReviewDateLabel;
+    @FXML private Label detailReviewOrderDateLabel;
+    @FXML private Label detailReviewOrderTotalLabel;
+    @FXML private Label detailReviewCommentLabel;
+    @FXML private ListView<String> detailReviewItemsList;
+
     private final OrderService orderService = new OrderService();
     private final MenuService menuService = new MenuService();
     private final ObservableList<Order> orders = FXCollections.observableArrayList();
     private final ObservableList<MenuItem> menuItems = FXCollections.observableArrayList();
     private final ObservableList<MenuChangeRequest> menuRequests = FXCollections.observableArrayList();
+    private final ObservableList<Order> reviewedOrders = FXCollections.observableArrayList();
     private RestaurantStaff staff;
     private Restaurant restaurant;
     private boolean creatingNewRestaurant = false;
@@ -167,6 +192,7 @@ public class StaffController {
         setupOrdersTab();
         setupMenuTab();
         setupMenuRequestsTab();
+        setupReviewsTab();
         setupRestaurantPicker();
 
         loadRestaurant();
@@ -405,6 +431,7 @@ public class StaffController {
         refreshOrders();
         refreshMenu();
         refreshMenuRequests();
+        refreshReviews();
     }
 
     private static boolean hasRestaurantListChanged(List<Restaurant> existing, List<Restaurant> latest) {
@@ -954,6 +981,141 @@ public class StaffController {
         } catch (InvalidOperationException e) {
             AlertHelper.showError("Cannot Reject Request", e.getMessage());
         }
+    }
+
+    // ------------------------------------------------------------------ reviews tab (Manager)
+
+    private void setupReviewsTab() {
+        if (!staff.canViewReviews()) {
+            mainTabPane.getTabs().remove(reviewsTab);
+            return;
+        }
+        reviewRatingFilterComboBox.getItems().setAll(
+                MenuService.REVIEW_FILTER_ALL,
+                MenuService.REVIEW_FILTER_5,
+                MenuService.REVIEW_FILTER_4,
+                MenuService.REVIEW_FILTER_3,
+                MenuService.REVIEW_FILTER_2,
+                MenuService.REVIEW_FILTER_1
+        );
+        reviewRatingFilterComboBox.setValue(MenuService.REVIEW_FILTER_ALL);
+        reviewRatingFilterComboBox.valueProperty().addListener((obs, oldVal, newVal) -> refreshReviews());
+
+        reviewsListView.setPlaceholder(new Label("No customer reviews for this restaurant yet."));
+        reviewsListView.setItems(reviewedOrders);
+        reviewsListView.setCellFactory(listView -> new ListCell<>() {
+            @Override
+            protected void updateItem(Order order, boolean empty) {
+                super.updateItem(order, empty);
+                if (empty || order == null || order.getReview() == null) {
+                    setText(null);
+                    setGraphic(null);
+                    return;
+                }
+                Review review = order.getReview();
+                String customerName = order.getCustomer() != null ? order.getCustomer().getUserName() : "Customer";
+
+                Label userLabel = new Label(customerName + " • " + order.getOrderId());
+                userLabel.setStyle("-fx-font-weight: bold; -fx-font-size: 13.5px; -fx-text-fill: #111827;");
+
+                Label starsLabel = new Label(formatStarRating(review.getRating()));
+                starsLabel.setStyle("-fx-font-weight: bold; -fx-font-size: 12.5px; -fx-text-fill: #B45309;");
+
+                Region spacer = new Region();
+                HBox.setHgrow(spacer, Priority.ALWAYS);
+
+                Label dateLabel = new Label(review.getCreatedAt().format(REVIEW_DATE_FORMAT));
+                dateLabel.setStyle("-fx-font-size: 11.5px; -fx-text-fill: #64748B;");
+
+                HBox header = new HBox(8.0, userLabel, starsLabel, spacer, dateLabel);
+
+                String rawComment = review.getComment();
+                boolean hasComment = rawComment != null && !rawComment.isBlank();
+                Label commentLabel = new Label(hasComment ? rawComment : "No written comment.");
+                commentLabel.setWrapText(true);
+                commentLabel.setStyle(hasComment
+                        ? "-fx-font-size: 13px; -fx-text-fill: #334155;"
+                        : "-fx-font-size: 12.5px; -fx-text-fill: #94A3B8; -fx-font-style: italic;");
+
+                VBox box = new VBox(4.0, header, commentLabel);
+                setGraphic(box);
+                setText(null);
+            }
+        });
+        reviewsListView.getSelectionModel().selectedItemProperty()
+                .addListener((obs, oldOrder, newOrder) -> showReviewDetails(newOrder));
+        showReviewDetails(null);
+    }
+
+    private void refreshReviews() {
+        if (!staff.canViewReviews() || restaurant == null) {
+            return;
+        }
+        Order selected = reviewsListView.getSelectionModel().getSelectedItem();
+        String selectedOrderId = selected == null ? null : selected.getOrderId();
+
+        List<Order> allReviewed = menuService.getReviewedOrders(restaurant.getRestaurantId());
+        List<Order> visible = menuService.getReviewedOrders(
+                restaurant.getRestaurantId(), reviewRatingFilterComboBox.getValue());
+        reviewedOrders.setAll(visible);
+        reviewsListView.refresh();
+
+        double avg = menuService.calculateAverageRating(restaurant, allReviewed);
+        reviewsTab.setText("Reviews (" + allReviewed.size() + ")");
+        restaurantRatingBadge.setText("★ " + String.format(Locale.US, "%.1f", avg));
+        if (allReviewed.isEmpty()) {
+            reviewsSummaryLabel.setText("No customer reviews yet for " + restaurant.getName() + ".");
+        } else {
+            reviewsSummaryLabel.setText(visible.size() + " shown • " + allReviewed.size()
+                    + (allReviewed.size() == 1 ? " total review" : " total reviews")
+                    + " • Avg ★ " + String.format(Locale.US, "%.1f", avg));
+        }
+
+        Order freshSelected = null;
+        if (selectedOrderId != null) {
+            for (int i = 0; i < reviewedOrders.size(); i++) {
+                if (reviewedOrders.get(i).getOrderId().equals(selectedOrderId)) {
+                    freshSelected = reviewedOrders.get(i);
+                    reviewsListView.getSelectionModel().select(i);
+                    break;
+                }
+            }
+        }
+        if (freshSelected == null && !reviewedOrders.isEmpty()) {
+            reviewsListView.getSelectionModel().selectFirst();
+            freshSelected = reviewedOrders.get(0);
+        }
+        showReviewDetails(freshSelected);
+    }
+
+    private void showReviewDetails(Order order) {
+        boolean hasReview = order != null && order.getReview() != null;
+        noReviewSelectedLabel.setVisible(!hasReview);
+        noReviewSelectedLabel.setManaged(!hasReview);
+        reviewDetailsBox.setVisible(hasReview);
+        reviewDetailsBox.setManaged(hasReview);
+        if (!hasReview) {
+            return;
+        }
+        Review review = order.getReview();
+        detailReviewOrderIdLabel.setText(order.getOrderId());
+        detailReviewRatingBadge.setText(formatStarRating(review.getRating()));
+        detailReviewCustomerLabel.setText(order.getCustomer().getUserName() + " • " + order.getCustomer().getPhone());
+        detailReviewDateLabel.setText(review.getCreatedAt().format(REVIEW_DATE_FORMAT));
+        detailReviewOrderDateLabel.setText(FormatUtil.formatShortDateTime(order.getOrderDate()));
+        detailReviewOrderTotalLabel.setText(FormatUtil.formatCurrency(order.getTotalAmount()));
+        String comment = review.getComment();
+        boolean hasComment = comment != null && !comment.isBlank();
+        detailReviewCommentLabel.setText(hasComment ? comment : "Customer did not leave a written comment.");
+        detailReviewItemsList.getItems().setAll(order.getItems().stream()
+                .map(item -> item.getQuantity() + " × " + item.getMenuItem().getName()
+                        + "  —  " + FormatUtil.formatCurrency(item.getSubtotal()))
+                .collect(Collectors.toList()));
+    }
+
+    static String formatStarRating(int rating) {
+        int clamped = Math.max(0, Math.min(5, rating));
+        return "★".repeat(clamped) + "☆".repeat(5 - clamped) + " (" + clamped + "/5)";
     }
 
     // ------------------------------------------------------------------ navigation

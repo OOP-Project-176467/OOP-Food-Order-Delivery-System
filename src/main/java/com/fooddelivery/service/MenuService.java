@@ -26,6 +26,13 @@ public class MenuService {
     public static final String REQUEST_FILTER_REJECTED = "Rejected";
     public static final String REQUEST_FILTER_ALL = "All requests";
 
+    public static final String REVIEW_FILTER_ALL = "All ratings";
+    public static final String REVIEW_FILTER_5 = "5 ★";
+    public static final String REVIEW_FILTER_4 = "4 ★";
+    public static final String REVIEW_FILTER_3 = "3 ★";
+    public static final String REVIEW_FILTER_2 = "2 ★";
+    public static final String REVIEW_FILTER_1 = "1 ★";
+
     private final DataStore dataStore;
 
     public MenuService() {
@@ -334,6 +341,30 @@ public class MenuService {
 
     public List<Order> getReviewedOrders(String restaurantId) {
         return this.dataStore.findReviewedOrdersByRestaurant(restaurantId);
+    }
+
+    public List<Order> getReviewedOrders(String restaurantId, String ratingFilter) {
+        return getReviewedOrders(restaurantId).stream()
+                .filter(order -> matchesRatingFilter(order, ratingFilter))
+                .collect(Collectors.toList());
+    }
+
+    public static boolean matchesRatingFilter(Order order, String ratingFilter) {
+        if (order == null || order.getReview() == null) {
+            return false;
+        }
+        if (ratingFilter == null || REVIEW_FILTER_ALL.equals(ratingFilter)) {
+            return true;
+        }
+        int rating = order.getReview().getRating();
+        return switch (ratingFilter) {
+            case REVIEW_FILTER_5 -> rating == 5;
+            case REVIEW_FILTER_4 -> rating == 4;
+            case REVIEW_FILTER_3 -> rating == 3;
+            case REVIEW_FILTER_2 -> rating == 2;
+            case REVIEW_FILTER_1 -> rating == 1;
+            default -> true;
+        };
     }
 
     public double calculateAverageRating(Restaurant restaurant, List<Order> reviewedOrders) {

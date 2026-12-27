@@ -310,6 +310,65 @@
                         </ScrollPane>
                     </SplitPane>
                 </Tab>
+
+                <!-- Customer Reviews tab (Manager only) -->
+                <Tab fx:id="reviewsTab" text="Reviews (0)">
+                    <SplitPane styleClass="responsive-split" dividerPositions="0.62" userData="0.62">
+                        <VBox styleClass="card" spacing="10.0" minWidth="280.0" minHeight="180.0">
+                            <HBox alignment="CENTER_LEFT" spacing="10.0">
+                                <VBox spacing="2.0" HBox.hgrow="ALWAYS" minWidth="0.0">
+                                    <Label text="Customer Reviews" styleClass="section-title"/>
+                                    <Label fx:id="reviewsSummaryLabel" text="No customer reviews yet." styleClass="subtitle-label" wrapText="true"/>
+                                </VBox>
+                                <Label fx:id="restaurantRatingBadge" text="★ 0.0" styleClass="rating-badge" minWidth="-Infinity"/>
+                                <ComboBox fx:id="reviewRatingFilterComboBox" prefWidth="135.0" minWidth="110.0"/>
+                            </HBox>
+                            <ListView fx:id="reviewsListView" styleClass="app-list-view" VBox.vgrow="ALWAYS"/>
+                        </VBox>
+
+                        <ScrollPane fitToWidth="true" styleClass="auth-scroll-pane" minWidth="260.0" minHeight="200.0">
+                            <content>
+                                <VBox styleClass="card" spacing="10.0">
+                                    <Label fx:id="noReviewSelectedLabel" text="Select a customer review to inspect details."
+                                           styleClass="placeholder-label" wrapText="true"/>
+                                    <VBox fx:id="reviewDetailsBox" spacing="10.0" visible="false" managed="false">
+                                        <HBox alignment="CENTER_LEFT" spacing="10.0">
+                                            <Label fx:id="detailReviewOrderIdLabel" styleClass="section-title"/>
+                                            <Region HBox.hgrow="ALWAYS"/>
+                                            <Label fx:id="detailReviewRatingBadge" styleClass="rating-badge" minWidth="-Infinity"/>
+                                        </HBox>
+                                        <GridPane hgap="10.0" vgap="6.0">
+                                            <columnConstraints>
+                                                <ColumnConstraints minWidth="-Infinity" hgrow="NEVER"/>
+                                                <ColumnConstraints minWidth="0.0" hgrow="ALWAYS"/>
+                                            </columnConstraints>
+                                            <Label text="Customer" styleClass="detail-key" GridPane.rowIndex="0"/>
+                                            <Label fx:id="detailReviewCustomerLabel" styleClass="detail-value" wrapText="true"
+                                                   GridPane.columnIndex="1" GridPane.rowIndex="0"/>
+                                            <Label text="Reviewed" styleClass="detail-key" GridPane.rowIndex="1"/>
+                                            <Label fx:id="detailReviewDateLabel" styleClass="detail-value" wrapText="true"
+                                                   GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+                                            <Label text="Order Date" styleClass="detail-key" GridPane.rowIndex="2"/>
+                                            <Label fx:id="detailReviewOrderDateLabel" styleClass="detail-value" wrapText="true"
+                                                   GridPane.columnIndex="1" GridPane.rowIndex="2"/>
+                                            <Label text="Order Total" styleClass="detail-key" GridPane.rowIndex="3"/>
+                                            <Label fx:id="detailReviewOrderTotalLabel" styleClass="detail-value" wrapText="true"
+                                                   GridPane.columnIndex="1" GridPane.rowIndex="3"/>
+                                        </GridPane>
+                                        <VBox styleClass="review-box" spacing="4.0">
+                                            <Label text="Customer Comment" styleClass="field-label"/>
+                                            <Label fx:id="detailReviewCommentLabel" styleClass="detail-value" wrapText="true"/>
+                                        </VBox>
+                                        <VBox spacing="4.0">
+                                            <Label text="Ordered Items" styleClass="field-label"/>
+                                            <ListView fx:id="detailReviewItemsList" styleClass="app-list-view" prefHeight="120.0"/>
+                                        </VBox>
+                                    </VBox>
+                                </VBox>
+                            </content>
+                        </ScrollPane>
+                    </SplitPane>
+                </Tab>
             </TabPane>
         </StackPane>
     </center>
