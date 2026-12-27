@@ -26,6 +26,13 @@ public class MenuService {
     public static final String REQUEST_FILTER_REJECTED = "Rejected";
     public static final String REQUEST_FILTER_ALL = "All requests";
 
+    public static final String REVIEW_FILTER_ALL = "All ratings";
+    public static final String REVIEW_FILTER_5 = "5 ★";
+    public static final String REVIEW_FILTER_4 = "4 ★";
+    public static final String REVIEW_FILTER_3 = "3 ★";
+    public static final String REVIEW_FILTER_2 = "2 ★";
+    public static final String REVIEW_FILTER_1 = "1 ★";
+
     private final DataStore dataStore;
 
     public MenuService() {
@@ -121,11 +128,13 @@ public class MenuService {
                                                 String name, String description, String priceText,
                                                 boolean available, String note)
             throws InvalidInputException, InvalidOperationException {
-        requireMenuRequester(requester, restaurant);
+        this.dataStore.syncFromDatabase();
+        Restaurant currentRestaurant = resolveRestaurant(restaurant);
+        requireMenuRequester(requester, currentRestaurant);
         String validName = validateName(name);
         double price = parsePrice(priceText);
         MenuChangeRequest request = new MenuChangeRequest(
-                restaurant.getRestaurantId(),
+                currentRestaurant.getRestaurantId(),
                 requester.getUserId(),
                 requester.getUserName(),
                 requester.getStaffRole(),
@@ -145,12 +154,14 @@ public class MenuService {
                                                    String itemId, String name, String description,
                                                    String priceText, boolean available, String note)
             throws InvalidInputException, ItemNotFoundException, InvalidOperationException {
-        requireMenuRequester(requester, restaurant);
-        MenuItem existing = restaurant.getMenu().findItem(itemId);
+        this.dataStore.syncFromDatabase();
+        Restaurant currentRestaurant = resolveRestaurant(restaurant);
+        requireMenuRequester(requester, currentRestaurant);
+        MenuItem existing = currentRestaurant.getMenu().findItem(itemId);
         String validName = validateName(name);
         double price = parsePrice(priceText);
         MenuChangeRequest request = new MenuChangeRequest(
-                restaurant.getRestaurantId(),
+                currentRestaurant.getRestaurantId(),
                 requester.getUserId(),
                 requester.getUserName(),
                 requester.getStaffRole(),
@@ -169,10 +180,12 @@ public class MenuService {
     public MenuChangeRequest requestDeleteMenuItem(RestaurantStaff requester, Restaurant restaurant,
                                                    String itemId, String note)
             throws ItemNotFoundException, InvalidOperationException {
-        requireMenuRequester(requester, restaurant);
-        MenuItem existing = restaurant.getMenu().findItem(itemId);
+        this.dataStore.syncFromDatabase();
+        Restaurant currentRestaurant = resolveRestaurant(restaurant);
+        requireMenuRequester(requester, currentRestaurant);
+        MenuItem existing = currentRestaurant.getMenu().findItem(itemId);
         MenuChangeRequest request = new MenuChangeRequest(
-                restaurant.getRestaurantId(),
+                currentRestaurant.getRestaurantId(),
                 requester.getUserId(),
                 requester.getUserName(),
                 requester.getStaffRole(),
@@ -193,23 +206,26 @@ public class MenuService {
         if (request == null) {
             throw new IllegalArgumentException("Menu change request must not be null");
         }
-        Restaurant restaurant = this.dataStore.findRestaurantById(request.getRestaurantId())
+        this.dataStore.syncFromDatabase();
+        MenuChangeRequest currentRequest = this.dataStore.findMenuChangeRequestById(request.getRequestId())
+                .orElse(request);
+        Restaurant restaurant = this.dataStore.findRestaurantById(currentRequest.getRestaurantId())
                 .orElseThrow(() -> new InvalidOperationException("Restaurant for this request no longer exists"));
         requireMenuManager(manager, restaurant);
-        if (!request.isPending()) {
-            throw new InvalidOperationException("This menu change request has already been processed (" + request.getStatus() + ")");
+        if (!currentRequest.isPending()) {
+            throw new InvalidOperationException("This menu change request has already been processed (" + currentRequest.getStatus() + ")");
         }
 
-        switch (request.getChangeType()) {
-            case ADD -> addMenuItem(restaurant, request.getItemName(), request.getItemDescription(),
-                    String.valueOf(request.getItemPrice()), request.isItemAvailable());
-            case UPDATE -> updateMenuItem(restaurant, request.getTargetItemId(), request.getItemName(),
-                    request.getItemDescription(), String.valueOf(request.getItemPrice()), request.isItemAvailable());
-            case DELETE -> removeMenuItem(restaurant, request.getTargetItemId());
+        switch (currentRequest.getChangeType()) {
+            case ADD -> addMenuItem(restaurant, currentRequest.getItemName(), currentRequest.getItemDescription(),
+                    String.valueOf(currentRequest.getItemPrice()), currentRequest.isItemAvailable());
+            case UPDATE -> updateMenuItem(restaurant, currentRequest.getTargetItemId(), currentRequest.getItemName(),
+                    currentRequest.getItemDescription(), String.valueOf(currentRequest.getItemPrice()), currentRequest.isItemAvailable());
+            case DELETE -> removeMenuItem(restaurant, currentRequest.getTargetItemId());
         }
 
-        request.approve(manager.getUserName());
-        this.dataStore.updateMenuChangeRequest(request);
+        currentRequest.approve(manager.getUserName());
+        this.dataStore.updateMenuChangeRequest(currentRequest);
     }
 
     public void rejectMenuChangeRequest(RestaurantStaff manager, MenuChangeRequest request)
@@ -217,14 +233,17 @@ public class MenuService {
         if (request == null) {
             throw new IllegalArgumentException("Menu change request must not be null");
         }
-        Restaurant restaurant = this.dataStore.findRestaurantById(request.getRestaurantId())
+        this.dataStore.syncFromDatabase();
+        MenuChangeRequest currentRequest = this.dataStore.findMenuChangeRequestById(request.getRequestId())
+                .orElse(request);
+        Restaurant restaurant = this.dataStore.findRestaurantById(currentRequest.getRestaurantId())
                 .orElseThrow(() -> new InvalidOperationException("Restaurant for this request no longer exists"));
         requireMenuManager(manager, restaurant);
-        if (!request.isPending()) {
-            throw new InvalidOperationException("This menu change request has already been processed (" + request.getStatus() + ")");
+        if (!currentRequest.isPending()) {
+            throw new InvalidOperationException("This menu change request has already been processed (" + currentRequest.getStatus() + ")");
         }
-        request.reject(manager.getUserName());
-        this.dataStore.updateMenuChangeRequest(request);
+        currentRequest.reject(manager.getUserName());
+        this.dataStore.updateMenuChangeRequest(currentRequest);
     }
 
     public List<MenuChangeRequest> getMenuChangeRequests(Restaurant restaurant, String statusFilter) {
@@ -275,11 +294,13 @@ public class MenuService {
     public MenuItem addMenuItem(Restaurant restaurant, String name, String description, String priceText,
                                 boolean available) throws InvalidInputException {
         requireRestaurant(restaurant);
+        this.dataStore.syncFromDatabase();
+        Restaurant currentRestaurant = resolveRestaurant(restaurant);
         String validName = validateName(name);
         double price = parsePrice(priceText);
         MenuItem item = new MenuItem(this.dataStore.nextMenuItemId(), validName, normalize(description), price, available);
-        restaurant.getMenu().addItem(item);
-        this.dataStore.persistMenuItem(restaurant, item);
+        currentRestaurant.getMenu().addItem(item);
+        this.dataStore.persistMenuItem(currentRestaurant, item);
         return item;
     }
 
@@ -287,21 +308,31 @@ public class MenuService {
                                    String priceText, boolean available)
             throws InvalidInputException, ItemNotFoundException {
         requireRestaurant(restaurant);
-        MenuItem item = restaurant.getMenu().findItem(itemId);
+        this.dataStore.syncFromDatabase();
+        Restaurant currentRestaurant = resolveRestaurant(restaurant);
+        MenuItem item = currentRestaurant.getMenu().findItem(itemId);
         String validName = validateName(name);
         double price = parsePrice(priceText);
         item.setName(validName);
         item.setDescription(normalize(description));
         item.setPrice(price);
         item.setAvailable(available);
-        this.dataStore.persistMenuItem(restaurant, item);
+        this.dataStore.persistMenuItem(currentRestaurant, item);
         return item;
     }
 
     public void removeMenuItem(Restaurant restaurant, String itemId) throws ItemNotFoundException {
         requireRestaurant(restaurant);
-        restaurant.getMenu().removeItem(itemId);
+        this.dataStore.syncFromDatabase();
+        Restaurant currentRestaurant = resolveRestaurant(restaurant);
+        currentRestaurant.getMenu().removeItem(itemId);
         this.dataStore.persistMenuItemDeletion(itemId);
+    }
+
+    private Restaurant resolveRestaurant(Restaurant restaurant) {
+        return restaurant == null
+                ? null
+                : this.dataStore.findRestaurantById(restaurant.getRestaurantId()).orElse(restaurant);
     }
 
     public List<Restaurant> searchRestaurants(String keyword) {
@@ -310,6 +341,30 @@ public class MenuService {
 
     public List<Order> getReviewedOrders(String restaurantId) {
         return this.dataStore.findReviewedOrdersByRestaurant(restaurantId);
+    }
+
+    public List<Order> getReviewedOrders(String restaurantId, String ratingFilter) {
+        return getReviewedOrders(restaurantId).stream()
+                .filter(order -> matchesRatingFilter(order, ratingFilter))
+                .collect(Collectors.toList());
+    }
+
+    public static boolean matchesRatingFilter(Order order, String ratingFilter) {
+        if (order == null || order.getReview() == null) {
+            return false;
+        }
+        if (ratingFilter == null || REVIEW_FILTER_ALL.equals(ratingFilter)) {
+            return true;
+        }
+        int rating = order.getReview().getRating();
+        return switch (ratingFilter) {
+            case REVIEW_FILTER_5 -> rating == 5;
+            case REVIEW_FILTER_4 -> rating == 4;
+            case REVIEW_FILTER_3 -> rating == 3;
+            case REVIEW_FILTER_2 -> rating == 2;
+            case REVIEW_FILTER_1 -> rating == 1;
+            default -> true;
+        };
     }
 
     public double calculateAverageRating(Restaurant restaurant, List<Order> reviewedOrders) {

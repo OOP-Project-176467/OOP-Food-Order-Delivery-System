@@ -44,6 +44,14 @@ public class AppSession {
         return this.currentUser;
     }
 
+    /** Replaces the cached user reference with a freshly loaded instance of the same user. */
+    public void refreshCurrentUser(User updatedUser) {
+        if (this.currentUser != null && updatedUser != null
+                && this.currentUser.getUserId().equals(updatedUser.getUserId())) {
+            this.currentUser = updatedUser;
+        }
+    }
+
     public Cart getCurrentCart() {
         return this.currentCart;
     }

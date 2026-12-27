@@ -60,9 +60,13 @@ public class OrderService {
             throw new EmptyCartException();
         }
 
+        this.dataStore.syncFromDatabase();
+        Customer currentCustomer = resolveCustomer(customer);
+        Restaurant currentRestaurant = resolveRestaurant(restaurant);
+
         List<OrderItem> orderItems = new ArrayList<>();
         for (CartItem cartItem : cart.getItems()) {
-            MenuItem menuItem = restaurant.getMenu().findItem(cartItem.getMenuItem().getItemId());
+            MenuItem menuItem = currentRestaurant.getMenu().findItem(cartItem.getMenuItem().getItemId());
             if (!menuItem.isAvailable()) {
                 throw new ItemNotFoundException(menuItem.getName() + " is currently unavailable");
             }
@@ -70,9 +74,9 @@ public class OrderService {
         }
 
         String address = (deliveryAddress == null || deliveryAddress.isBlank())
-                ? customer.getDeliveryAddress()
+                ? currentCustomer.getDeliveryAddress()
                 : deliveryAddress;
-        Order order = new Order(customer, restaurant, address, orderItems);
+        Order order = new Order(currentCustomer, currentRestaurant, address, orderItems);
         this.dataStore.saveOrder(order);
         cart.clear();
         return order;
@@ -262,7 +266,7 @@ public class OrderService {
             if (gateway != null && !payOrder(order, gateway)) {
                 allOnlinePaymentsSucceeded = false;
             }
-            createdOrders.add(order);
+            createdOrders.add(this.dataStore.findOrderById(order.getOrderId()).orElse(order));
         }
 
         if (gateway == null || allOnlinePaymentsSucceeded) {
@@ -273,37 +277,43 @@ public class OrderService {
 
     public double applyVoucher(Order order, String voucherCode) throws InvalidVoucherException {
         requireOrder(order);
+        this.dataStore.syncFromDatabase();
+        Order currentOrder = resolveOrder(order);
         Voucher voucher = this.dataStore.findVoucherByCode(voucherCode)
                 .orElseThrow(() -> new InvalidVoucherException("Voucher " + voucherCode + " does not exist"));
-        if (this.dataStore.hasCustomerUsedVoucher(order.getCustomer(), voucher.getCode(), order.getOrderId())) {
+        if (this.dataStore.hasCustomerUsedVoucher(currentOrder.getCustomer(), voucher.getCode(), currentOrder.getOrderId())) {
             throw new InvalidVoucherException(
                     "You have already used voucher \"" + voucher.getCode() + "\"."
             );
         }
-        double updatedTotal = order.applyVoucher(voucher);
-        this.dataStore.updateOrder(order);
+        double updatedTotal = currentOrder.applyVoucher(voucher);
+        this.dataStore.updateOrder(currentOrder);
         return updatedTotal;
     }
 
     public boolean payOrder(Order order, IPaymentGateway gateway) {
         requireOrder(order);
-        if (order.getStatus() != OrderStatus.PENDING) {
+        this.dataStore.syncFromDatabase();
+        Order currentOrder = resolveOrder(order);
+        if (currentOrder.getStatus() != OrderStatus.PENDING) {
             throw new IllegalStateException("Only pending orders can be paid");
         }
-        Payment payment = new Payment(order.getTotalAmount());
-        order.setPayment(payment);
+        Payment payment = new Payment(currentOrder.getTotalAmount());
+        currentOrder.setPayment(payment);
         boolean success = payment.makePayment(gateway);
         if (success) {
-            order.updateStatus(OrderStatus.CONFIRMED);
+            currentOrder.updateStatus(OrderStatus.CONFIRMED);
         }
-        this.dataStore.updateOrder(order);
+        this.dataStore.updateOrder(currentOrder);
         return success;
     }
 
     public void updateOrderStatus(Order order, OrderStatus newStatus) {
         requireOrder(order);
-        order.updateStatus(newStatus);
-        this.dataStore.updateOrder(order);
+        this.dataStore.syncFromDatabase();
+        Order currentOrder = resolveOrder(order);
+        currentOrder.updateStatus(newStatus);
+        this.dataStore.updateOrder(currentOrder);
     }
 
     public static String validateReviewInput(int rating, String comment) {
@@ -318,10 +328,12 @@ public class OrderService {
 
     public Review submitReview(Order order, int rating, String comment) {
         requireOrder(order);
-        if (order.getStatus() != OrderStatus.DELIVERED) {
+        this.dataStore.syncFromDatabase();
+        Order currentOrder = resolveOrder(order);
+        if (currentOrder.getStatus() != OrderStatus.DELIVERED) {
             throw new IllegalStateException("Only delivered orders can be reviewed");
         }
-        if (order.getReview() != null) {
+        if (currentOrder.getReview() != null) {
             throw new IllegalStateException("This order has already been reviewed");
         }
         String validationError = validateReviewInput(rating, comment);
@@ -329,21 +341,21 @@ public class OrderService {
             throw new IllegalArgumentException(validationError);
         }
         Review review = new Review(rating, comment);
-        order.setReview(review);
+        currentOrder.setReview(review);
 
         List<Order> reviewedOrders = this.dataStore.findReviewedOrdersByRestaurant(
-                order.getRestaurant().getRestaurantId()
+                currentOrder.getRestaurant().getRestaurantId()
         );
         if (!reviewedOrders.isEmpty()) {
             double avg = reviewedOrders.stream()
                     .mapToInt(o -> o.getReview().getRating())
                     .average()
-                    .orElse(order.getRestaurant().getRating());
+                    .orElse(currentOrder.getRestaurant().getRating());
             float rounded = Math.round(avg * 10f) / 10f;
-            order.getRestaurant().setRating(rounded);
-            this.dataStore.saveRestaurant(order.getRestaurant());
+            currentOrder.getRestaurant().setRating(rounded);
+            this.dataStore.saveRestaurant(currentOrder.getRestaurant());
         }
-        this.dataStore.updateOrder(order);
+        this.dataStore.updateOrder(currentOrder);
         return review;
     }
 
@@ -481,57 +493,67 @@ public class OrderService {
     /** Staff records a new order and sends cooking request to kitchen (PENDING/CONFIRMED -> PREPARING). */
     public void acceptOrder(Order order) throws InvalidOperationException {
         requireOrder(order);
-        if (!order.getStatus().isNew()) {
+        this.dataStore.syncFromDatabase();
+        Order currentOrder = resolveOrder(order);
+        if (!currentOrder.getStatus().isNew()) {
             throw new InvalidOperationException("Only new orders can be accepted (current status: "
-                    + order.getStatus() + ")");
+                    + currentOrder.getStatus() + ")");
         }
-        order.updateStatus(OrderStatus.PREPARING);
-        this.dataStore.updateOrder(order);
+        currentOrder.updateStatus(OrderStatus.PREPARING);
+        this.dataStore.updateOrder(currentOrder);
     }
 
     /** Chef completes cooking and requests a Staff member to confirm and report ready (PREPARING -> COOKED). */
     public void markOrderCooked(Order order) throws InvalidOperationException {
         requireOrder(order);
-        if (order.getStatus() != OrderStatus.PREPARING) {
+        this.dataStore.syncFromDatabase();
+        Order currentOrder = resolveOrder(order);
+        if (currentOrder.getStatus() != OrderStatus.PREPARING) {
             throw new InvalidOperationException("Only orders being prepared can be marked as cooked (current status: "
-                    + order.getStatus() + ")");
+                    + currentOrder.getStatus() + ")");
         }
-        order.updateStatus(OrderStatus.COOKED);
-        this.dataStore.updateOrder(order);
+        currentOrder.updateStatus(OrderStatus.COOKED);
+        this.dataStore.updateOrder(currentOrder);
     }
 
     /** Staff confirms cooked order and marks it waiting for driver pickup (COOKED -> WAITING_FOR_DRIVER). */
     public void markOrderReady(Order order) throws InvalidOperationException {
         requireOrder(order);
-        if (order.getStatus() != OrderStatus.COOKED) {
+        this.dataStore.syncFromDatabase();
+        Order currentOrder = resolveOrder(order);
+        if (currentOrder.getStatus() != OrderStatus.COOKED) {
             throw new InvalidOperationException("Only cooked orders awaiting staff confirmation can be sent to drivers (current status: "
-                    + order.getStatus() + ")");
+                    + currentOrder.getStatus() + ")");
         }
-        order.updateStatus(OrderStatus.WAITING_FOR_DRIVER);
-        this.dataStore.updateOrder(order);
+        currentOrder.updateStatus(OrderStatus.WAITING_FOR_DRIVER);
+        this.dataStore.updateOrder(currentOrder);
     }
 
     /** Restaurant rejects an order that has not been started yet (PENDING/CONFIRMED -> CANCELLED). */
     public void rejectOrder(Order order) throws InvalidOperationException {
         requireOrder(order);
-        if (!order.getStatus().isNew()) {
+        this.dataStore.syncFromDatabase();
+        Order currentOrder = resolveOrder(order);
+        if (!currentOrder.getStatus().isNew()) {
             throw new InvalidOperationException("Only new orders can be rejected (current status: "
-                    + order.getStatus() + ")");
+                    + currentOrder.getStatus() + ")");
         }
-        order.updateStatus(OrderStatus.CANCELLED);
-        this.dataStore.updateOrder(order);
+        currentOrder.updateStatus(OrderStatus.CANCELLED);
+        this.dataStore.updateOrder(currentOrder);
     }
 
     // ---------------------------------------------------------------- Driver workflow
 
     public void setDriverAvailability(Driver driver, boolean available) throws InvalidOperationException {
         requireDriver(driver);
-        if (available && getCurrentDeliveries(driver).size() >= MAX_ACTIVE_DELIVERIES) {
+        this.dataStore.syncFromDatabase();
+        Driver currentDriver = resolveDriver(driver);
+        if (available && getCurrentDeliveries(currentDriver).size() >= MAX_ACTIVE_DELIVERIES) {
             throw new InvalidOperationException("You have reached the maximum of " + MAX_ACTIVE_DELIVERIES
                     + " active deliveries. Complete one before taking new orders");
         }
-        driver.setAvailable(available);
-        this.dataStore.updateUser(driver);
+        currentDriver.setAvailable(available);
+        this.dataStore.updateUser(currentDriver);
     }
 
     public List<Order> getCurrentDeliveries(Driver driver) {
@@ -555,48 +577,76 @@ public class OrderService {
     public void deliverOrder(Driver driver, Order order) throws InvalidOperationException {
         requireDriver(driver);
         requireOrder(order);
-        if (!driver.isAvailable()) {
+        this.dataStore.syncFromDatabase();
+        Driver currentDriver = resolveDriver(driver);
+        Order currentOrder = resolveOrder(order);
+        if (!currentDriver.isAvailable()) {
             throw new InvalidOperationException("Turn on \"Available\" before accepting an order");
         }
-        int activeCount = getCurrentDeliveries(driver).size();
+        int activeCount = getCurrentDeliveries(currentDriver).size();
         if (activeCount >= MAX_ACTIVE_DELIVERIES) {
             throw new InvalidOperationException("You can deliver at most " + MAX_ACTIVE_DELIVERIES
                     + " orders at the same time");
         }
-        if (order.getStatus() != OrderStatus.WAITING_FOR_DRIVER) {
-            throw new InvalidOperationException("Order " + order.getOrderId() + " is not waiting for a driver (current status: "
-                    + order.getStatus() + ")");
+        if (currentOrder.getStatus() != OrderStatus.WAITING_FOR_DRIVER) {
+            throw new InvalidOperationException("Order " + currentOrder.getOrderId() + " is not waiting for a driver (current status: "
+                    + currentOrder.getStatus() + ")");
         }
-        if (order.getDriver() != null) {
-            throw new InvalidOperationException("Order " + order.getOrderId() + " has already been taken by another driver");
+        if (currentOrder.getDriver() != null) {
+            throw new InvalidOperationException("Order " + currentOrder.getOrderId() + " has already been taken by another driver");
         }
-        order.setDriver(driver);
-        order.updateStatus(OrderStatus.DELIVERING);
+        currentOrder.setDriver(currentDriver);
+        currentOrder.updateStatus(OrderStatus.DELIVERING);
         if (activeCount + 1 >= MAX_ACTIVE_DELIVERIES) {
-            driver.setAvailable(false);
+            currentDriver.setAvailable(false);
         }
-        this.dataStore.updateOrder(order);
-        this.dataStore.updateUser(driver);
+        this.dataStore.updateOrder(currentOrder);
+        this.dataStore.updateUser(currentDriver);
     }
 
     /** Driver hands the food to the customer (DELIVERING -> DELIVERED). */
     public void completeDelivery(Driver driver, Order order) throws InvalidOperationException {
         requireDriver(driver);
         requireOrder(order);
-        if (!Objects.equals(order.getDriver(), driver)) {
-            throw new InvalidOperationException("Order " + order.getOrderId() + " is not assigned to you");
+        this.dataStore.syncFromDatabase();
+        Driver currentDriver = resolveDriver(driver);
+        Order currentOrder = resolveOrder(order);
+        if (!Objects.equals(currentOrder.getDriver(), currentDriver)) {
+            throw new InvalidOperationException("Order " + currentOrder.getOrderId() + " is not assigned to you");
         }
-        if (order.getStatus() != OrderStatus.DELIVERING) {
-            throw new InvalidOperationException("Order " + order.getOrderId() + " is not being delivered (current status: "
-                    + order.getStatus() + ")");
+        if (currentOrder.getStatus() != OrderStatus.DELIVERING) {
+            throw new InvalidOperationException("Order " + currentOrder.getOrderId() + " is not being delivered (current status: "
+                    + currentOrder.getStatus() + ")");
         }
-        boolean wasAtCapacity = getCurrentDeliveries(driver).size() >= MAX_ACTIVE_DELIVERIES;
-        order.updateStatus(OrderStatus.DELIVERED);
+        boolean wasAtCapacity = getCurrentDeliveries(currentDriver).size() >= MAX_ACTIVE_DELIVERIES;
+        currentOrder.updateStatus(OrderStatus.DELIVERED);
         if (wasAtCapacity) {
-            driver.setAvailable(true);
+            currentDriver.setAvailable(true);
         }
-        this.dataStore.updateOrder(order);
-        this.dataStore.updateUser(driver);
+        this.dataStore.updateOrder(currentOrder);
+        this.dataStore.updateUser(currentDriver);
+    }
+
+    private Order resolveOrder(Order order) {
+        return this.dataStore.findOrderById(order.getOrderId()).orElse(order);
+    }
+
+    private Driver resolveDriver(Driver driver) {
+        return this.dataStore.findUserById(driver.getUserId())
+                .filter(Driver.class::isInstance)
+                .map(Driver.class::cast)
+                .orElse(driver);
+    }
+
+    private Customer resolveCustomer(Customer customer) {
+        return this.dataStore.findUserById(customer.getUserId())
+                .filter(Customer.class::isInstance)
+                .map(Customer.class::cast)
+                .orElse(customer);
+    }
+
+    private Restaurant resolveRestaurant(Restaurant restaurant) {
+        return this.dataStore.findRestaurantById(restaurant.getRestaurantId()).orElse(restaurant);
     }
 
     private void requireOrderActor(RestaurantStaff actor, Order order) throws InvalidOperationException {

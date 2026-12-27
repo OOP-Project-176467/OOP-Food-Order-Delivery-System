@@ -35,18 +35,22 @@ public class AdminService {
     }
 
     public void setUserLocked(Admin currentAdmin, User target, boolean locked) throws InvalidOperationException {
-        checkCanManage(currentAdmin, target, locked ? "lock" : "unlock");
-        target.setLocked(locked);
-        this.dataStore.updateUser(target);
+        this.dataStore.syncFromDatabase();
+        User currentTarget = target == null ? null : this.dataStore.findUserById(target.getUserId()).orElse(target);
+        checkCanManage(currentAdmin, currentTarget, locked ? "lock" : "unlock");
+        currentTarget.setLocked(locked);
+        this.dataStore.updateUser(currentTarget);
     }
 
     public void deleteUser(Admin currentAdmin, User target) throws InvalidOperationException {
-        checkCanManage(currentAdmin, target, "delete");
-        if (this.dataStore.hasActiveOrders(target)) {
-            throw new InvalidOperationException("User \"" + target.getUserName()
+        this.dataStore.syncFromDatabase();
+        User currentTarget = target == null ? null : this.dataStore.findUserById(target.getUserId()).orElse(target);
+        checkCanManage(currentAdmin, currentTarget, "delete");
+        if (this.dataStore.hasActiveOrders(currentTarget)) {
+            throw new InvalidOperationException("User \"" + currentTarget.getUserName()
                     + "\" still has orders in progress and cannot be deleted");
         }
-        this.dataStore.removeUser(target);
+        this.dataStore.removeUser(currentTarget);
     }
 
     public List<User> getAllUsers() {

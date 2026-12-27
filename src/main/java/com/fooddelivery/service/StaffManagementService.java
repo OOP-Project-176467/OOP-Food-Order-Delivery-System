@@ -116,22 +116,38 @@ public class StaffManagementService {
 
     public void setAccountLocked(Manager manager, RestaurantStaff target, boolean locked)
             throws InvalidOperationException {
-        requireManageableTarget(manager, target, locked ? "lock" : "unlock");
-        target.setLocked(locked);
-        this.dataStore.updateUser(target);
+        this.dataStore.syncFromDatabase();
+        RestaurantStaff currentTarget = resolveStaff(target);
+        requireManageableTarget(manager, currentTarget, locked ? "lock" : "unlock");
+        currentTarget.setLocked(locked);
+        this.dataStore.updateUser(currentTarget);
     }
 
     public void resetPasswordToDefault(Manager manager, RestaurantStaff target)
             throws InvalidOperationException {
-        requireManageableTarget(manager, target, "reset password for");
-        target.setPasswordHash(PasswordUtil.hash(DEFAULT_STAFF_PASSWORD));
-        this.dataStore.updateUser(target);
+        this.dataStore.syncFromDatabase();
+        RestaurantStaff currentTarget = resolveStaff(target);
+        requireManageableTarget(manager, currentTarget, "reset password for");
+        currentTarget.setPasswordHash(PasswordUtil.hash(DEFAULT_STAFF_PASSWORD));
+        this.dataStore.updateUser(currentTarget);
     }
 
     public void deleteAccount(Manager manager, RestaurantStaff target)
             throws InvalidOperationException {
-        requireManageableTarget(manager, target, "delete");
-        this.dataStore.removeUser(target);
+        this.dataStore.syncFromDatabase();
+        RestaurantStaff currentTarget = resolveStaff(target);
+        requireManageableTarget(manager, currentTarget, "delete");
+        this.dataStore.removeUser(currentTarget);
+    }
+
+    private RestaurantStaff resolveStaff(RestaurantStaff target) {
+        if (target == null) {
+            return null;
+        }
+        return this.dataStore.findUserById(target.getUserId())
+                .filter(RestaurantStaff.class::isInstance)
+                .map(RestaurantStaff.class::cast)
+                .orElse(target);
     }
 
     public static boolean matchesFilter(RestaurantStaff member, String roleFilter) {

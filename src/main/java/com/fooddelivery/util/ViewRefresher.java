@@ -11,7 +11,7 @@ import javafx.util.Duration;
  * The timer stops automatically when the screen is replaced (its root node leaves the scene).
  */
 public final class ViewRefresher {
-    public static final Duration DEFAULT_INTERVAL = Duration.seconds(3);
+    public static final Duration DEFAULT_INTERVAL = Duration.seconds(2);
 
     private ViewRefresher() {
     }

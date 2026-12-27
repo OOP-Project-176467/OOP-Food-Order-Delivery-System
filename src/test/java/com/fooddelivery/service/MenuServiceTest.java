@@ -3,10 +3,14 @@ package com.fooddelivery.service;
 import com.fooddelivery.exception.InvalidInputException;
 import com.fooddelivery.exception.InvalidOperationException;
 import com.fooddelivery.exception.ItemNotFoundException;
+import com.fooddelivery.model.order.Cart;
+import com.fooddelivery.model.order.Order;
+import com.fooddelivery.model.order.OrderStatus;
 import com.fooddelivery.model.restaurant.MenuChangeRequest;
 import com.fooddelivery.model.restaurant.MenuItem;
 import com.fooddelivery.model.restaurant.Restaurant;
 import com.fooddelivery.model.user.Chef;
+import com.fooddelivery.model.user.Customer;
 import com.fooddelivery.model.user.Manager;
 import com.fooddelivery.model.user.RestaurantStaff;
 import com.fooddelivery.model.user.Staff;
@@ -231,5 +235,40 @@ class MenuServiceTest {
 
         assertEquals(1, result.size());
         assertEquals("ITEM_1", result.get(0).getItemId());
+    }
+
+    @Test
+    void testGetReviewedOrders_WithRatingFilter_ShouldReturnOnlyMatchingStars() throws Exception {
+        OrderService orderService = new OrderService(dataStore);
+        Customer customer = (Customer) dataStore.authenticate("customer", DataStore.DEFAULT_PASSWORD);
+
+        Cart cart1 = new Cart();
+        cart1.addItem(restaurant.getMenu().findItem("ITEM_1"), 1);
+        Order fiveStarOrder = orderService.placeOrder(customer, restaurant, cart1, null);
+        orderService.updateOrderStatus(fiveStarOrder, OrderStatus.PREPARING);
+        orderService.updateOrderStatus(fiveStarOrder, OrderStatus.COOKED);
+        orderService.updateOrderStatus(fiveStarOrder, OrderStatus.WAITING_FOR_DRIVER);
+        orderService.updateOrderStatus(fiveStarOrder, OrderStatus.DELIVERING);
+        orderService.updateOrderStatus(fiveStarOrder, OrderStatus.DELIVERED);
+        orderService.submitReview(fiveStarOrder, 5, "Delicious!");
+
+        Cart cart2 = new Cart();
+        cart2.addItem(restaurant.getMenu().findItem("ITEM_2"), 1);
+        Order threeStarOrder = orderService.placeOrder(customer, restaurant, cart2, null);
+        orderService.updateOrderStatus(threeStarOrder, OrderStatus.PREPARING);
+        orderService.updateOrderStatus(threeStarOrder, OrderStatus.COOKED);
+        orderService.updateOrderStatus(threeStarOrder, OrderStatus.WAITING_FOR_DRIVER);
+        orderService.updateOrderStatus(threeStarOrder, OrderStatus.DELIVERING);
+        orderService.updateOrderStatus(threeStarOrder, OrderStatus.DELIVERED);
+        orderService.submitReview(threeStarOrder, 3, "Average");
+
+        assertEquals(2, menuService.getReviewedOrders("RES_1", MenuService.REVIEW_FILTER_ALL).size());
+        assertEquals(1, menuService.getReviewedOrders("RES_1", MenuService.REVIEW_FILTER_5).size());
+        assertEquals(fiveStarOrder.getOrderId(),
+                menuService.getReviewedOrders("RES_1", MenuService.REVIEW_FILTER_5).get(0).getOrderId());
+        assertEquals(1, menuService.getReviewedOrders("RES_1", MenuService.REVIEW_FILTER_3).size());
+        assertEquals(threeStarOrder.getOrderId(),
+                menuService.getReviewedOrders("RES_1", MenuService.REVIEW_FILTER_3).get(0).getOrderId());
+        assertTrue(menuService.getReviewedOrders("RES_1", MenuService.REVIEW_FILTER_1).isEmpty());
     }
 }

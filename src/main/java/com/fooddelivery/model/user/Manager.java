@@ -41,6 +41,11 @@ public class Manager extends RestaurantStaff {
     }
 
     @Override
+    public boolean canViewReviews() {
+        return true;
+    }
+
+    @Override
     public boolean belongsToRestaurant(Restaurant restaurant) {
         return restaurant != null && restaurant.isManagedBy(this);
     }

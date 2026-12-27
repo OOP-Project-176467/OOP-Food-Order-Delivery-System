@@ -132,6 +132,9 @@ public class UserTest {
         assertEquals("0123456789", manager.getPhone());
         assertEquals("Restaurant Manager", manager.getRole());
         assertEquals(manager.getUserId(), manager.getStaffId());
+        assertTrue(manager.canViewReviews());
+        assertFalse(staff.canViewReviews());
+        assertFalse(chef.canViewReviews());
     }
 
     @Test
